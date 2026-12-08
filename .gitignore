@@ -1,0 +1,32 @@
+# Secrets — never commit
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+local.properties
+
+# High-frequency build & cache junk
+.gradle/
+build/
+**/build/
+*.log
+*.hprof
+
+# Local runtime vault & databases (never commit user media or session DBs)
+*.db
+*.db-wal
+*.db-shm
+vault/
+*.ytvault.zip
+
+# OS / IDE / agent scratch
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+.kotlin/
+.agent/scratch/
+.worktrees/
+.gemini/
+.claude/
