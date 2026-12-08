@@ -1,0 +1,35 @@
+build:
+  maxIssues: 0
+
+style:
+  MagicNumber:
+    active: false
+  MaxLineLength:
+    maxLineLength: 120
+  UnusedPrivateMember:
+    ignoreAnnotated:
+      - 'Preview'
+      - 'PreviewLightDark'
+
+naming:
+  FunctionNaming:
+    ignoreAnnotated:
+      - 'Composable'
+
+Compose:
+  ComposableNaming:
+    active: true
+  ModifierMissing:
+    active: true
+  MutableParams:
+    active: true
+  ParameterNaming:
+    active: true
+  PreviewPublic:
+    active: false
+  RememberMissing:
+    active: true
+  ViewModelForwarding:
+    active: true
+  ViewModelInjection:
+    active: true

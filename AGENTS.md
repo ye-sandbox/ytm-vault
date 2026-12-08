@@ -76,13 +76,13 @@ Format: `[Epic].[Sequence]` with two-digit epics (`[XX.Y.Z]` for subtasks). Main
 
 ## 7. Stack & Validation Commands
 
-- **Stack:** Kotlin (`>= 2.0`), Kotlin Multiplatform (KMP) + Compose Multiplatform (Android `targetSdk >= 36` / `compileSdk >= 36`, Windows, Linux), Gradle (`libs.versions.toml`), Ktor Client, SQLite 3 (WAL + FTS5 via Room KMP / SQLDelight), Media3/ExoPlayer (Android), `mpv`/`vlcj` (Desktop).
+- **Stack:** Kotlin (`2.5.0`), Kotlin Multiplatform (KMP) + Compose Multiplatform (`1.11.1`, Compose Material 3 `1.9.0`), Android (`compileSdk = 36`, `targetSdk = 36`, `minSdk = 26`, AGP `8.13.2`), Desktop JVM (`21`, Windows/Linux), Gradle (`8.14.3` + `gradle/libs.versions.toml`), Ktor Client (`3.5.3`), SQLDelight (`2.4.1`, SQLite 3 WAL + FTS5), Koin (`4.2.2`), Coil 3 (`3.5.0`), Media3 (`1.10.0`).
 - **Dependencies:** Recommend standard libraries and await explicit user approval before adding dependencies; prefer latest stable/LTS releases. Avoid prohibited packages (`material-icons-extended`, XML Views/Fragments, `Volley`, `HttpURLConnection`).
-- **Sync / Install:** `./gradlew --refresh-dependencies` *(available after Task `[00.1]` scaffolds Gradle wrapper)*
-- **Test:** `./gradlew allTests` *(hermetic unit/domain tests; outbound sockets disabled in unit suites)*
-- **Lint / Typecheck:** `./gradlew detekt ktlintCheck` *(or configured Kotlin/Compose static checks in Task `[00.1]`)*
-- **Build:** `./gradlew :composeApp:assembleDebug :composeApp:packageDistributionForCurrentOS`
-- **Docs / Hygiene Check (Pre-MVP):** `git diff --check`
+- **Sync / Install:** `./gradlew --refresh-dependencies`
+- **Test:** `./gradlew allTests` *(hermetic unit/domain tests; outbound sockets disabled/mocked in unit suites)*
+- **Lint / Typecheck:** `./gradlew detekt ktlintCheck`
+- **Build:** `./gradlew :composeApp:assembleDebug :composeApp:createDistributable`
+- **Hygiene Check:** `git diff --check`
 
 ## 8. Git & Commit Standards
 

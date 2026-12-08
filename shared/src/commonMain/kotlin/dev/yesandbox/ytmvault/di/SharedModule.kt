@@ -1,0 +1,47 @@
+package dev.yesandbox.ytmvault.di
+
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.HttpClientEngine
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.serialization.kotlinx.json.json
+import kotlinx.serialization.json.Json
+import org.koin.core.module.Module
+import org.koin.dsl.module
+
+private const val DEFAULT_CONNECT_TIMEOUT_MS = 10_000L
+private const val DEFAULT_REQUEST_TIMEOUT_MS = 30_000L
+
+/**
+ * Shared JSON serializer configured for deterministic schema evolution.
+ */
+val vaultJson: Json =
+    Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
+
+/**
+ * Creates the single shared [HttpClient] with explicit connection and request timeouts.
+ */
+fun createSharedHttpClient(engine: HttpClientEngine? = null): HttpClient {
+    val configure: io.ktor.client.HttpClientConfig<*>.() -> Unit = {
+        install(HttpTimeout) {
+            connectTimeoutMillis = DEFAULT_CONNECT_TIMEOUT_MS
+            requestTimeoutMillis = DEFAULT_REQUEST_TIMEOUT_MS
+        }
+        install(ContentNegotiation) {
+            json(vaultJson)
+        }
+    }
+    return if (engine != null) HttpClient(engine, configure) else HttpClient(configure)
+}
+
+/**
+ * Core Koin dependency module shared across Android and Desktop targets.
+ */
+val sharedModule: Module =
+    module {
+        single { vaultJson }
+        single { createSharedHttpClient() }
+    }
