@@ -1,0 +1,355 @@
+package dev.yesandbox.ytmvault
+
+import dev.yesandbox.ytmvault.auth.AuthSessionVault
+import dev.yesandbox.ytmvault.auth.InMemoryAuthSessionStore
+import dev.yesandbox.ytmvault.auth.YouTubeAuthSession
+import dev.yesandbox.ytmvault.di.createSharedHttpClient
+import dev.yesandbox.ytmvault.di.vaultJson
+import dev.yesandbox.ytmvault.domain.AudioStream
+import dev.yesandbox.ytmvault.media.InnerTubeClient
+import dev.yesandbox.ytmvault.media.InnerTubeYouTubeMediaProvider
+import dev.yesandbox.ytmvault.media.StreamFallbackResolver
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.request.HttpRequestData
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.TextContent
+import io.ktor.http.headersOf
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class InnerTubeYouTubeMediaProviderTest {
+    @Test
+    fun `searchTracks parses InnerTube results without auth headers`() =
+        runTest {
+            val capturedRequests = mutableListOf<HttpRequestData>()
+            val engine =
+                MockEngine { request ->
+                    capturedRequests.add(request)
+                    respond(
+                        content = SEARCH_RESPONSE_JSON,
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                    )
+                }
+
+            val provider = createProvider(engine = engine, session = null)
+            val tracks = provider.searchTracks(query = "night drive", limit = 10)
+
+            assertEquals(1, tracks.size)
+            val track = tracks.first()
+            assertEquals("vid_001", track.videoId)
+            assertEquals("Night Drive", track.title)
+            assertEquals(listOf("Synth Artist"), track.artists)
+            assertEquals("Neon EP", track.album)
+            assertEquals(225, track.durationSec)
+            assertEquals("https://lh3.googleusercontent.com/thumb.jpg", track.thumbnailUrl)
+
+            val request = capturedRequests.single()
+            assertTrue(request.url.encodedPath.endsWith("/search"))
+            assertNull(request.headers["Authorization"])
+        }
+
+    @Test
+    fun `fetchPlaylist normalizes browseId attaches SAPISIDHASH and parses tracks`() =
+        runTest {
+            val capturedRequests = mutableListOf<HttpRequestData>()
+            val engine =
+                MockEngine { request ->
+                    capturedRequests.add(request)
+                    respond(
+                        content = PLAYLIST_RESPONSE_JSON,
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                    )
+                }
+
+            val session =
+                YouTubeAuthSession(
+                    sapisid = "sap_secret",
+                    secure3pApisid = "sap3p_secret",
+                    authUser = "1",
+                    pageId = "brand_42",
+                    updatedAtIso = "2026-12-10T12:00:00Z",
+                )
+            val provider = createProvider(engine = engine, session = session)
+            val snapshot = provider.fetchPlaylist("PLabc123")
+
+            assertEquals("PLabc123", snapshot.browseId)
+            assertEquals("Saved Synthwave", snapshot.title)
+            assertEquals("Late night favorites", snapshot.description)
+            assertEquals(1, snapshot.tracks.size)
+            assertEquals("vid_002", snapshot.tracks.first().videoId)
+
+            val request = capturedRequests.single()
+            val bodyText = (request.body as TextContent).text
+            assertTrue(bodyText.contains("VLPLabc123"))
+            assertTrue(request.headers["Authorization"].orEmpty().startsWith("SAPISIDHASH 1700000000_"))
+            assertEquals("1", request.headers["X-Goog-AuthUser"])
+            assertEquals("brand_42", request.headers["X-Goog-PageId"])
+        }
+
+    @Test
+    fun `resolveAudioStream tries public first then authenticated then fallback`() =
+        runTest {
+            val authAttempts = mutableListOf<Boolean>()
+            val engine =
+                MockEngine { request ->
+                    val hasAuth = request.headers["Authorization"] != null
+                    authAttempts.add(hasAuth)
+                    val payload =
+                        if (!hasAuth) {
+                            PLAYER_LOGIN_REQUIRED_JSON
+                        } else {
+                            PLAYER_OK_JSON
+                        }
+                    respond(
+                        content = payload,
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                    )
+                }
+
+            val session =
+                YouTubeAuthSession(
+                    sapisid = "sap_secret",
+                    updatedAtIso = "2026-12-10T12:00:00Z",
+                )
+            val provider = createProvider(engine = engine, session = session)
+
+            val stream = provider.resolveAudioStream(videoId = "vid_private", allowAuthenticatedSession = true)
+            assertNotNull(stream)
+            assertEquals(listOf(false, true), authAttempts)
+            assertTrue(stream.requiresAuthSession)
+            assertEquals("opus", stream.codec)
+            assertEquals(160, stream.bitrateKbps)
+            assertEquals("https://rr1.googlevideo.com/videoplayback?itag=251", stream.streamUrl)
+        }
+
+    @Test
+    fun `resolveAudioStream uses fallback resolver when InnerTube returns no stream`() =
+        runTest {
+            val engine =
+                MockEngine {
+                    respond(
+                        content = PLAYER_LOGIN_REQUIRED_JSON,
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                    )
+                }
+
+            val fallback =
+                StreamFallbackResolver { videoId, _ ->
+                    AudioStream(
+                        videoId = videoId,
+                        streamUrl = "https://fallback.example/audio.opus",
+                        codec = "opus",
+                        bitrateKbps = 128,
+                        requiresAuthSession = false,
+                    )
+                }
+
+            val provider = createProvider(engine = engine, session = null, fallbackResolver = fallback)
+            val stream = provider.resolveAudioStream(videoId = "vid_fallback", allowAuthenticatedSession = false)
+
+            assertNotNull(stream)
+            assertFalse(stream.requiresAuthSession)
+            assertEquals("https://fallback.example/audio.opus", stream.streamUrl)
+        }
+
+    private fun createProvider(
+        engine: MockEngine,
+        session: YouTubeAuthSession?,
+        fallbackResolver: StreamFallbackResolver? = null,
+    ): InnerTubeYouTubeMediaProvider {
+        val vault =
+            AuthSessionVault(
+                store = InMemoryAuthSessionStore(session),
+                epochSecondsProvider = { 1_700_000_000L },
+            )
+        val client =
+            InnerTubeClient(
+                httpClient = createSharedHttpClient(engine),
+                authSessionVault = vault,
+                json = vaultJson,
+            )
+        return InnerTubeYouTubeMediaProvider(
+            innerTubeClient = client,
+            fallbackResolver = fallbackResolver,
+        )
+    }
+
+    private companion object {
+        val SEARCH_RESPONSE_JSON =
+            """
+            {
+              "contents": {
+                "tabbedSearchResultsRenderer": {
+                  "tabs": [
+                    {
+                      "tabRenderer": {
+                        "content": {
+                          "sectionListRenderer": {
+                            "contents": [
+                              {
+                                "musicShelfRenderer": {
+                                  "contents": [
+                                    {
+                                      "musicResponsiveListItemRenderer": {
+                                        "playlistItemData": { "videoId": "vid_001" },
+                                        "thumbnail": {
+                                          "musicThumbnailRenderer": {
+                                            "thumbnail": {
+                                              "thumbnails": [
+                                                { "url": "https://lh3.googleusercontent.com/thumb.jpg" }
+                                              ]
+                                            }
+                                          }
+                                        },
+                                        "flexColumns": [
+                                          {
+                                            "musicResponsiveListItemFlexColumnRenderer": {
+                                              "text": { "runs": [ { "text": "Night Drive" } ] }
+                                            }
+                                          },
+                                          {
+                                            "musicResponsiveListItemFlexColumnRenderer": {
+                                              "text": {
+                                                "runs": [
+                                                  {
+                                                    "text": "Synth Artist",
+                                                    "navigationEndpoint": {
+                                                      "browseEndpoint": {
+                                                        "browseEndpointContextSupportedConfigs": {
+                                                          "browseEndpointContextMusicConfig": {
+                                                            "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                                                          }
+                                                        }
+                                                      }
+                                                    }
+                                                  },
+                                                  { "text": " • " },
+                                                  {
+                                                    "text": "Neon EP",
+                                                    "navigationEndpoint": {
+                                                      "browseEndpoint": {
+                                                        "browseEndpointContextSupportedConfigs": {
+                                                          "browseEndpointContextMusicConfig": {
+                                                            "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+                                                          }
+                                                        }
+                                                      }
+                                                    }
+                                                  },
+                                                  { "text": " • " },
+                                                  { "text": "3:45" }
+                                                ]
+                                              }
+                                            }
+                                          }
+                                        ]
+                                      }
+                                    }
+                                  ]
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+            """.trimIndent()
+
+        val PLAYLIST_RESPONSE_JSON =
+            """
+            {
+              "header": {
+                "musicDetailHeaderRenderer": {
+                  "title": { "runs": [ { "text": "Saved Synthwave" } ] },
+                  "description": { "runs": [ { "text": "Late night favorites" } ] }
+                }
+              },
+              "contents": {
+                "singleColumnBrowseResultsRenderer": {
+                  "tabs": [
+                    {
+                      "tabRenderer": {
+                        "content": {
+                          "sectionListRenderer": {
+                            "contents": [
+                              {
+                                "musicPlaylistShelfRenderer": {
+                                  "contents": [
+                                    {
+                                      "musicResponsiveListItemRenderer": {
+                                        "playlistItemData": { "videoId": "vid_002" },
+                                        "flexColumns": [
+                                          {
+                                            "musicResponsiveListItemFlexColumnRenderer": {
+                                              "text": { "runs": [ { "text": "Midnight Pulse" } ] }
+                                            }
+                                          },
+                                          {
+                                            "musicResponsiveListItemFlexColumnRenderer": {
+                                              "text": { "runs": [ { "text": "Retrowave" }, { "text": " • " }, { "text": "4:02" } ] }
+                                            }
+                                          }
+                                        ]
+                                      }
+                                    }
+                                  ]
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+            """.trimIndent()
+
+        val PLAYER_LOGIN_REQUIRED_JSON =
+            """
+            {
+              "playabilityStatus": {
+                "status": "LOGIN_REQUIRED",
+                "reason": "Sign in to confirm you're not a bot"
+              }
+            }
+            """.trimIndent()
+
+        val PLAYER_OK_JSON =
+            """
+            {
+              "playabilityStatus": { "status": "OK" },
+              "streamingData": {
+                "adaptiveFormats": [
+                  {
+                    "mimeType": "audio/mp4; codecs=\"mp4a.40.2\"",
+                    "bitrate": 128000,
+                    "url": "https://rr1.googlevideo.com/videoplayback?itag=140"
+                  },
+                  {
+                    "mimeType": "audio/webm; codecs=\"opus\"",
+                    "bitrate": 160000,
+                    "url": "https://rr1.googlevideo.com/videoplayback?itag=251"
+                  }
+                ]
+              }
+            }
+            """.trimIndent()
+    }
+}

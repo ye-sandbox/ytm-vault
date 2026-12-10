@@ -1,5 +1,9 @@
 package dev.yesandbox.ytmvault.di
 
+import dev.yesandbox.ytmvault.auth.AuthSessionVault
+import dev.yesandbox.ytmvault.domain.YouTubeMediaProvider
+import dev.yesandbox.ytmvault.media.InnerTubeClient
+import dev.yesandbox.ytmvault.media.InnerTubeYouTubeMediaProvider
 import dev.yesandbox.ytmvault.portability.VaultExportImport
 import dev.yesandbox.ytmvault.repository.SqlDelightVaultRepository
 import dev.yesandbox.ytmvault.repository.VaultRepository
@@ -48,6 +52,14 @@ val sharedModule: Module =
     module {
         single { vaultJson }
         single { createSharedHttpClient() }
+        single { AuthSessionVault(store = get()) }
+        single { InnerTubeClient(httpClient = get(), authSessionVault = get(), json = get()) }
+        single<YouTubeMediaProvider> {
+            InnerTubeYouTubeMediaProvider(
+                innerTubeClient = get(),
+                fallbackResolver = getOrNull(),
+            )
+        }
         single<VaultRepository> { SqlDelightVaultRepository(session = get(), json = get()) }
         single { ImmutableSyncEngine(mediaProvider = get(), repository = get()) }
         single { VaultExportImport(repository = get(), blobStore = get(), json = get()) }
