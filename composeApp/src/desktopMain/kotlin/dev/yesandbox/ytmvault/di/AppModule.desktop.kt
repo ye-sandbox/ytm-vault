@@ -1,0 +1,33 @@
+package dev.yesandbox.ytmvault.di
+
+import dev.yesandbox.ytmvault.auth.AuthSessionStore
+import dev.yesandbox.ytmvault.auth.PlatformAuthSessionStore
+import dev.yesandbox.ytmvault.db.VaultDatabaseDriverFactory
+import dev.yesandbox.ytmvault.db.VaultDatabaseSession
+import dev.yesandbox.ytmvault.db.openVaultDatabaseSession
+import dev.yesandbox.ytmvault.media.StreamFallbackResolver
+import dev.yesandbox.ytmvault.media.YtDlpFallbackResolver
+import dev.yesandbox.ytmvault.player.AudioPlayer
+import dev.yesandbox.ytmvault.player.DesktopMpvAudioPlayer
+import dev.yesandbox.ytmvault.portability.PlatformVaultBlobStore
+import dev.yesandbox.ytmvault.portability.VaultBlobStore
+import org.koin.core.module.Module
+import org.koin.dsl.module
+import java.io.File
+
+/**
+ * Desktop JVM bindings for SQLite WAL, Keyring/AES session vault, blob storage, `yt-dlp`, and `mpv`.
+ */
+fun desktopPlatformModule(): Module =
+    module {
+        single<AuthSessionStore> { PlatformAuthSessionStore() }
+        single<VaultDatabaseSession> {
+            openVaultDatabaseSession(VaultDatabaseDriverFactory())
+        }
+        single<VaultBlobStore> {
+            val vaultRoot = File(System.getProperty("user.home"), ".ytm-vault/vault").apply { mkdirs() }
+            PlatformVaultBlobStore(vaultRoot.absolutePath)
+        }
+        single<StreamFallbackResolver> { YtDlpFallbackResolver(json = vaultJson) }
+        single<AudioPlayer> { DesktopMpvAudioPlayer(scope = get()) }
+    }

@@ -1,0 +1,322 @@
+package dev.yesandbox.ytmvault.player
+
+import androidx.compose.runtime.Immutable
+import dev.yesandbox.ytmvault.domain.ListeningEvent
+import dev.yesandbox.ytmvault.domain.ListeningEventSource
+import dev.yesandbox.ytmvault.domain.YouTubeMediaProvider
+import dev.yesandbox.ytmvault.repository.VaultRepository
+import dev.yesandbox.ytmvault.util.VaultIds
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlin.math.min
+import kotlin.random.Random
+import kotlin.time.Clock
+import kotlin.time.Instant
+
+private const val FOUR_MINUTES_MS = 240_000L
+private const val MIN_LISTEN_EVENT_MS = 15_000L
+private const val MILLIS_PER_SECOND = 1_000L
+
+/**
+ * UI-ready playback state exposed to Mini-Player, Full Player, and track lists.
+ */
+@Immutable
+data class PlayerUiState(
+    val queue: ImmutableList<PlayerQueueItem> = persistentListOf(),
+    val currentIndex: Int = -1,
+    val status: PlaybackStatus = PlaybackStatus.IDLE,
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
+    val repeatMode: RepeatMode = RepeatMode.OFF,
+    val shuffleEnabled: Boolean = false,
+    val errorMessage: String? = null,
+    val isBackendAvailable: Boolean = true,
+) {
+    val currentItem: PlayerQueueItem?
+        get() = queue.getOrNull(currentIndex)
+
+    val hasPrevious: Boolean
+        get() = queue.isNotEmpty() && (currentIndex > 0 || repeatMode == RepeatMode.ALL)
+
+    val hasNext: Boolean
+        get() = queue.isNotEmpty() && (currentIndex < queue.lastIndex || repeatMode == RepeatMode.ALL || shuffleEnabled)
+}
+
+/**
+ * Coordinates queue management, local-first vs. stream playback resolution,
+ * and Last.fm-threshold listening event recording across platforms.
+ */
+@Suppress("TooManyFunctions", "LongParameterList")
+class PlayerController(
+    private val audioPlayer: AudioPlayer,
+    private val mediaProvider: YouTubeMediaProvider,
+    private val repository: VaultRepository,
+    private val scope: CoroutineScope,
+    private val nowProvider: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+    private val isoTimestampFormatter: (Long) -> String = { millis ->
+        Instant.fromEpochMilliseconds(millis).toString()
+    },
+    private val idGenerator: () -> String = { VaultIds.newUuidV7(nowProvider()) },
+) {
+    private val _state = MutableStateFlow(PlayerUiState())
+    val state: StateFlow<PlayerUiState> = _state.asStateFlow()
+
+    private var recordedForIndex: Int? = null
+    private var currentSourceType: ListeningEventSource = ListeningEventSource.LOCAL_VAULT
+    private var lastHandledEndedKey: String? = null
+
+    init {
+        scope.launch {
+            audioPlayer.state.collect { backend ->
+                onBackendStateChanged(backend)
+            }
+        }
+    }
+
+    fun playQueue(
+        items: List<PlayerQueueItem>,
+        startIndex: Int = 0,
+    ) {
+        if (items.isEmpty()) return
+        val boundedIndex = startIndex.coerceIn(0, items.lastIndex)
+        _state.update {
+            it.copy(
+                queue = items.toImmutableList(),
+                currentIndex = boundedIndex,
+                errorMessage = null,
+            )
+        }
+        startItemAt(boundedIndex)
+    }
+
+    fun playSingle(item: PlayerQueueItem) {
+        playQueue(listOf(item), startIndex = 0)
+    }
+
+    fun togglePlayPause() {
+        val current = _state.value
+        if (current.currentItem == null) return
+        scope.launch {
+            when (current.status) {
+                PlaybackStatus.PLAYING, PlaybackStatus.BUFFERING -> audioPlayer.pause()
+                PlaybackStatus.PAUSED -> audioPlayer.resume()
+                PlaybackStatus.IDLE, PlaybackStatus.ENDED, PlaybackStatus.ERROR -> {
+                    startItemAt(current.currentIndex)
+                }
+            }
+        }
+    }
+
+    fun seekTo(positionMs: Long) {
+        scope.launch {
+            audioPlayer.seekTo(positionMs.coerceAtLeast(0L))
+        }
+    }
+
+    fun skipNext() {
+        val current = _state.value
+        if (current.queue.isEmpty()) return
+        val nextIdx = resolveNextIndex(current, forceAdvance = true) ?: return
+        _state.update { it.copy(currentIndex = nextIdx, errorMessage = null) }
+        startItemAt(nextIdx)
+    }
+
+    fun skipPrevious() {
+        val current = _state.value
+        if (current.queue.isEmpty()) return
+        if (current.positionMs > 3_000L) {
+            seekTo(0L)
+            return
+        }
+        val prevIdx =
+            when {
+                current.currentIndex > 0 -> current.currentIndex - 1
+                current.repeatMode == RepeatMode.ALL -> current.queue.lastIndex
+                else -> 0
+            }
+        _state.update { it.copy(currentIndex = prevIdx, errorMessage = null) }
+        startItemAt(prevIdx)
+    }
+
+    fun cycleRepeatMode() {
+        _state.update { current ->
+            val next =
+                when (current.repeatMode) {
+                    RepeatMode.OFF -> RepeatMode.ALL
+                    RepeatMode.ALL -> RepeatMode.ONE
+                    RepeatMode.ONE -> RepeatMode.OFF
+                }
+            current.copy(repeatMode = next)
+        }
+    }
+
+    fun toggleShuffle() {
+        _state.update { it.copy(shuffleEnabled = !it.shuffleEnabled) }
+    }
+
+    fun stop() {
+        scope.launch {
+            audioPlayer.stop()
+            _state.update {
+                it.copy(
+                    status = PlaybackStatus.IDLE,
+                    positionMs = 0L,
+                    errorMessage = null,
+                )
+            }
+        }
+    }
+
+    private fun startItemAt(index: Int) {
+        val item = _state.value.queue.getOrNull(index) ?: return
+        recordedForIndex = null
+        lastHandledEndedKey = null
+        scope.launch {
+            _state.update {
+                it.copy(
+                    status = PlaybackStatus.BUFFERING,
+                    positionMs = 0L,
+                    durationMs = item.durationSec * MILLIS_PER_SECOND,
+                    errorMessage = null,
+                )
+            }
+            runCatching {
+                val localPath = item.localAudioPath
+                if (!localPath.isNullOrBlank()) {
+                    currentSourceType = ListeningEventSource.LOCAL_VAULT
+                    audioPlayer.playSource(localPath, item.title, item.artist)
+                } else {
+                    currentSourceType = ListeningEventSource.STREAM
+                    val stream =
+                        mediaProvider.resolveAudioStream(
+                            videoId = item.videoId,
+                            allowAuthenticatedSession = true,
+                        )
+                    if (stream == null) {
+                        _state.update {
+                            it.copy(
+                                status = PlaybackStatus.ERROR,
+                                errorMessage = "Unable to resolve audio stream for ${item.title}.",
+                            )
+                        }
+                    } else {
+                        audioPlayer.playSource(stream.streamUrl, item.title, item.artist)
+                    }
+                }
+            }.onFailure { error ->
+                if (error is CancellationException) throw error
+                _state.update {
+                    it.copy(
+                        status = PlaybackStatus.ERROR,
+                        errorMessage = error.message ?: "Playback failed.",
+                    )
+                }
+            }
+        }
+    }
+
+    private fun onBackendStateChanged(backend: AudioBackendState) {
+        val snapshot = _state.value
+        val activeItem = snapshot.currentItem
+        val resolvedDurationMs =
+            when {
+                backend.durationMs > 0L -> backend.durationMs
+                activeItem != null && activeItem.durationSec > 0 -> activeItem.durationSec * MILLIS_PER_SECOND
+                else -> 0L
+            }
+
+        _state.update { current ->
+            current.copy(
+                status = backend.status,
+                positionMs = backend.positionMs,
+                durationMs = resolvedDurationMs,
+                errorMessage = backend.errorMessage ?: current.errorMessage,
+                isBackendAvailable = backend.isBackendAvailable,
+            )
+        }
+
+        if (activeItem != null && backend.status == PlaybackStatus.PLAYING) {
+            maybeRecordListeningEvent(
+                index = snapshot.currentIndex,
+                item = activeItem,
+                positionMs = backend.positionMs,
+                durationMs = resolvedDurationMs,
+            )
+        }
+
+        if (backend.status == PlaybackStatus.ENDED && activeItem != null) {
+            val endedKey = "${snapshot.currentIndex}:${activeItem.videoId}"
+            if (lastHandledEndedKey != endedKey) {
+                lastHandledEndedKey = endedKey
+                val nextIdx = resolveNextIndex(snapshot, forceAdvance = false)
+                if (nextIdx != null) {
+                    _state.update { it.copy(currentIndex = nextIdx, errorMessage = null) }
+                    startItemAt(nextIdx)
+                }
+            }
+        }
+    }
+
+    private fun maybeRecordListeningEvent(
+        index: Int,
+        item: PlayerQueueItem,
+        positionMs: Long,
+        durationMs: Long,
+    ) {
+        if (recordedForIndex == index) return
+        val thresholdMs =
+            if (durationMs > 0L) {
+                min(durationMs / 2L, FOUR_MINUTES_MS).coerceAtLeast(MIN_LISTEN_EVENT_MS)
+            } else {
+                MIN_LISTEN_EVENT_MS
+            }
+        if (positionMs < thresholdMs) return
+
+        recordedForIndex = index
+        val nowMs = nowProvider()
+        val nowIso = isoTimestampFormatter(nowMs)
+        val listenedSec = (positionMs / MILLIS_PER_SECOND).toInt().coerceAtLeast(1)
+        val event =
+            ListeningEvent(
+                id = idGenerator(),
+                videoId = item.videoId,
+                trackTitle = item.title,
+                artistName = item.artist,
+                albumTitle = item.album,
+                durationSec = item.durationSec.takeIf { it > 0 },
+                durationListenedSec = listenedSec,
+                mbid = null,
+                source = currentSourceType,
+                playedAt = nowIso,
+            )
+        scope.launch {
+            runCatching {
+                repository.recordListeningEvent(event = event, createdAtIso = nowIso)
+            }
+        }
+    }
+
+    private fun resolveNextIndex(
+        current: PlayerUiState,
+        forceAdvance: Boolean,
+    ): Int? =
+        when {
+            current.queue.isEmpty() -> null
+            !forceAdvance && current.repeatMode == RepeatMode.ONE -> current.currentIndex
+            current.shuffleEnabled && current.queue.size > 1 -> {
+                val candidates = current.queue.indices.filter { it != current.currentIndex }
+                candidates[Random.nextInt(candidates.size)]
+            }
+            current.currentIndex < current.queue.lastIndex -> current.currentIndex + 1
+            current.repeatMode == RepeatMode.ALL -> 0
+            else -> null
+        }
+}

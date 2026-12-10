@@ -1,0 +1,63 @@
+package dev.yesandbox.ytmvault.ui
+
+import androidx.compose.runtime.Immutable
+import dev.yesandbox.ytmvault.domain.Playlist
+import dev.yesandbox.ytmvault.domain.RemoteTrack
+import dev.yesandbox.ytmvault.domain.Track
+
+/**
+ * Top-level hoisted shell callbacks avoiding ViewModel forwarding across Composables.
+ */
+@Immutable
+data class VaultShellActions(
+    val onSelectDestination: (VaultDestination) -> Unit,
+    val onSetFullPlayerOpen: (Boolean) -> Unit,
+    val onSelectInsightsPeriod: (InsightsPeriod) -> Unit,
+    val onUpdateExploreQuery: (String) -> Unit,
+    val onSearchExplore: () -> Unit,
+    val onPlayRemoteTrack: (RemoteTrack) -> Unit,
+    val fullPlayer: FullPlayerActions,
+    val vault: VaultScreenActions,
+    val queue: QueueScreenActions,
+)
+
+/**
+ * Grouped callbacks for the Full Player overlay.
+ */
+@Immutable
+data class FullPlayerActions(
+    val onClose: () -> Unit,
+    val onTogglePlayPause: () -> Unit,
+    val onSeekTo: (Long) -> Unit,
+    val onSkipPrevious: () -> Unit,
+    val onSkipNext: () -> Unit,
+    val onCycleRepeat: () -> Unit,
+    val onToggleShuffle: () -> Unit,
+    val onSelectQueueIndex: (Int) -> Unit,
+)
+
+/**
+ * Grouped user actions for the Vault overview and playlist detail screens.
+ */
+@Immutable
+data class VaultScreenActions(
+    val onSearchQueryChange: (String) -> Unit,
+    val onSyncPlaylist: (String) -> Unit,
+    val onDismissStatus: () -> Unit,
+    val onOpenPlaylist: (Playlist) -> Unit,
+    val onClosePlaylist: () -> Unit,
+    val onPlayTracks: (List<Track>, Int) -> Unit,
+    val onEnqueueDownload: (String) -> Unit,
+)
+
+/**
+ * Grouped user actions for the Lazy Download Queue screen.
+ */
+@Immutable
+data class QueueScreenActions(
+    val onPauseAll: () -> Unit,
+    val onResumeAll: () -> Unit,
+    val onRunNext: () -> Unit,
+    val onPauseJob: (String) -> Unit,
+    val onResumeJob: (String) -> Unit,
+)

@@ -1,0 +1,35 @@
+package dev.yesandbox.ytmvault.di
+
+import dev.yesandbox.ytmvault.player.PlayerController
+import dev.yesandbox.ytmvault.ui.VaultViewModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import org.koin.core.module.Module
+import org.koin.dsl.module
+
+/**
+ * Shared application-layer Koin module wiring [PlayerController] and [VaultViewModel].
+ */
+val appModule: Module =
+    module {
+        single { CoroutineScope(SupervisorJob() + Dispatchers.Default) }
+        single {
+            PlayerController(
+                audioPlayer = get(),
+                mediaProvider = get(),
+                repository = get(),
+                scope = get(),
+            )
+        }
+        single {
+            VaultViewModel(
+                repository = get(),
+                mediaProvider = get(),
+                syncEngine = get(),
+                downloadQueue = get(),
+                playerController = get(),
+                scope = get(),
+            )
+        }
+    }

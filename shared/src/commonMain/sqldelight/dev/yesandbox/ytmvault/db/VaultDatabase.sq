@@ -141,6 +141,9 @@ ORDER BY t.title ASC;
 selectTrackByVideoId:
 SELECT * FROM tracks WHERE video_id = ?;
 
+selectAllTracks:
+SELECT * FROM tracks ORDER BY updated_at DESC;
+
 selectTrackByFileSha256:
 SELECT * FROM tracks
 WHERE file_sha256 = ? AND local_audio_path IS NOT NULL

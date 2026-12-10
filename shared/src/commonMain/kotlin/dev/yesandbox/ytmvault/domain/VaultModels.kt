@@ -110,3 +110,82 @@ data class PlaylistItem(
     val removedFromRemoteAt: String?,
     val deletedByUserLocally: Boolean,
 )
+
+/**
+ * Origin of a recorded playback event in the local listening ledger.
+ */
+@Serializable
+enum class ListeningEventSource {
+    LOCAL_VAULT,
+    STREAM,
+    LASTFM_IMPORT,
+}
+
+/**
+ * Recorded playback event stored in SQLite WAL for offline analytics and Last.fm outbox.
+ */
+data class ListeningEvent(
+    val id: String,
+    val videoId: String?,
+    val trackTitle: String,
+    val artistName: String,
+    val albumTitle: String?,
+    val durationSec: Int?,
+    val durationListenedSec: Int,
+    val mbid: String?,
+    val source: ListeningEventSource,
+    val playedAt: String,
+)
+
+/**
+ * Aggregate listening totals for a selected time window.
+ */
+data class ListeningSummary(
+    val totalPlays: Long,
+    val uniqueArtists: Long,
+    val uniqueTracks: Long,
+    val totalDurationSec: Long,
+)
+
+/**
+ * Ranked artist play statistics for local insights.
+ */
+data class ArtistPlayStat(
+    val artistName: String,
+    val playCount: Long,
+    val totalDurationSec: Long,
+)
+
+/**
+ * Ranked track play statistics for local insights.
+ */
+data class TrackPlayStat(
+    val artistName: String,
+    val trackTitle: String,
+    val videoId: String?,
+    val playCount: Long,
+    val totalDurationSec: Long,
+)
+
+/**
+ * Ranked album play statistics for local insights.
+ */
+data class AlbumPlayStat(
+    val artistName: String,
+    val albumTitle: String,
+    val playCount: Long,
+    val totalDurationSec: Long,
+)
+
+/**
+ * Snapshot of overall vault health across playlists, tracks, and download queue.
+ */
+data class VaultHealthSummary(
+    val totalPlaylists: Int,
+    val totalTracks: Int,
+    val downloadedTracks: Int,
+    val unavailableTracks: Int,
+    val pendingJobs: Int,
+    val failedJobs: Int,
+    val pausedJobs: Int,
+)

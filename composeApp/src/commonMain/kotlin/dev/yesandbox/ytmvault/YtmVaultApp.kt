@@ -1,215 +1,279 @@
 package dev.yesandbox.ytmvault
 
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import dev.yesandbox.ytmvault.player.PlayerUiState
 import dev.yesandbox.ytmvault.theme.VaultTheme
-import kotlinx.collections.immutable.ImmutableList
-import kotlinx.collections.immutable.persistentListOf
+import dev.yesandbox.ytmvault.ui.FullPlayerActions
+import dev.yesandbox.ytmvault.ui.QueueScreenActions
+import dev.yesandbox.ytmvault.ui.VaultDestination
+import dev.yesandbox.ytmvault.ui.VaultScreenActions
+import dev.yesandbox.ytmvault.ui.VaultShellActions
+import dev.yesandbox.ytmvault.ui.VaultUiState
+import dev.yesandbox.ytmvault.ui.VaultViewModel
+import dev.yesandbox.ytmvault.ui.player.FullPlayerSheet
+import dev.yesandbox.ytmvault.ui.player.MiniPlayerBar
+import dev.yesandbox.ytmvault.ui.screens.ExploreScreen
+import dev.yesandbox.ytmvault.ui.screens.InsightsScreen
+import dev.yesandbox.ytmvault.ui.screens.QueueScreen
+import dev.yesandbox.ytmvault.ui.screens.VaultScreen
+import org.koin.compose.koinInject
 
-private enum class VaultTab(
-    val label: String,
-    val badge: String,
-) {
-    VAULT(label = "Vault", badge = "V"),
-    EXPLORE(label = "Explore", badge = "E"),
-    QUEUE(label = "Queue", badge = "Q"),
-}
-
-@Immutable
-internal data class VaultModuleSummary(
-    val id: String,
-    val title: String,
-    val subtitle: String,
-    val statusCount: String,
-)
-
-private val bootstrapModules: ImmutableList<VaultModuleSummary> =
-    persistentListOf(
-        VaultModuleSummary(
-            id = "immutable-sync",
-            title = "Immutable Offline Vault",
-            subtitle = "Tombstone-first playlist snapshots stored in SQLite WAL",
-            statusCount = "0/0",
-        ),
-        VaultModuleSummary(
-            id = "lazy-queue",
-            title = "Lazy Download Queue",
-            subtitle = "Single-concurrency jittered downloader with Auto-Heal",
-            statusCount = "0 queued",
-        ),
-        VaultModuleSummary(
-            id = "portability",
-            title = "Playlist Export & Import",
-            subtitle = "Portable .ytvault.json, .m3u8, and .ytvault.zip archives",
-            statusCount = "v1 ready",
-        ),
-    )
+private val COMPACT_WIDTH_THRESHOLD = 720.dp
 
 /**
- * Root Compose Multiplatform application entry point.
+ * Root Compose Multiplatform application entry point wired to Koin [VaultViewModel].
  */
 @Composable
-fun YtmVaultApp(modifier: Modifier = Modifier) {
+fun YtmVaultApp(
+    modifier: Modifier = Modifier,
+    viewModel: VaultViewModel = koinInject(),
+) {
+    val uiState by viewModel.uiState.collectAsState()
+    val playerState by viewModel.playerState.collectAsState()
+    val actions = remember(viewModel) { buildShellActions(viewModel) }
+
     VaultTheme {
-        VaultShellScreen(modifier = modifier)
+        VaultShellScreen(
+            uiState = uiState,
+            playerState = playerState,
+            actions = actions,
+            modifier = modifier,
+        )
     }
+}
+
+private fun buildShellActions(viewModel: VaultViewModel): VaultShellActions =
+    VaultShellActions(
+        onSelectDestination = viewModel::selectDestination,
+        onSetFullPlayerOpen = viewModel::setFullPlayerOpen,
+        onSelectInsightsPeriod = viewModel::selectInsightsPeriod,
+        onUpdateExploreQuery = viewModel::updateExploreQuery,
+        onSearchExplore = viewModel::searchExplore,
+        onPlayRemoteTrack = viewModel::playRemoteTrack,
+        fullPlayer =
+            FullPlayerActions(
+                onClose = { viewModel.setFullPlayerOpen(false) },
+                onTogglePlayPause = viewModel.playerController::togglePlayPause,
+                onSeekTo = viewModel.playerController::seekTo,
+                onSkipPrevious = viewModel.playerController::skipPrevious,
+                onSkipNext = viewModel.playerController::skipNext,
+                onCycleRepeat = viewModel.playerController::cycleRepeatMode,
+                onToggleShuffle = viewModel.playerController::toggleShuffle,
+                onSelectQueueIndex = { index ->
+                    val queue = viewModel.playerState.value.queue
+                    viewModel.playerController.playQueue(queue, startIndex = index)
+                },
+            ),
+        vault =
+            VaultScreenActions(
+                onSearchQueryChange = viewModel::updateVaultSearchQuery,
+                onSyncPlaylist = viewModel::syncPlaylistByBrowseId,
+                onDismissStatus = viewModel::dismissVaultStatusMessage,
+                onOpenPlaylist = viewModel::openPlaylist,
+                onClosePlaylist = viewModel::closePlaylist,
+                onPlayTracks = viewModel::playVaultTracks,
+                onEnqueueDownload = viewModel::enqueueTrackDownload,
+            ),
+        queue =
+            QueueScreenActions(
+                onPauseAll = viewModel::pauseAllJobs,
+                onResumeAll = viewModel::resumeAllJobs,
+                onRunNext = viewModel::runNextDownload,
+                onPauseJob = viewModel::pauseJob,
+                onResumeJob = viewModel::resumeJob,
+            ),
+    )
+
+@Composable
+internal fun VaultShellScreen(
+    uiState: VaultUiState,
+    playerState: PlayerUiState,
+    actions: VaultShellActions,
+    modifier: Modifier = Modifier,
+) {
+    if (uiState.isFullPlayerOpen) {
+        FullPlayerSheet(
+            playerState = playerState,
+            actions = actions.fullPlayer,
+            modifier = modifier,
+        )
+        return
+    }
+    VaultResponsiveScaffold(
+        uiState = uiState,
+        playerState = playerState,
+        actions = actions,
+        modifier = modifier,
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun VaultShellScreen(
+private fun VaultResponsiveScaffold(
+    uiState: VaultUiState,
+    playerState: PlayerUiState,
+    actions: VaultShellActions,
     modifier: Modifier = Modifier,
-    modules: ImmutableList<VaultModuleSummary> = bootstrapModules,
 ) {
-    var selectedTab by rememberSaveable { mutableStateOf(VaultTab.VAULT) }
-
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = "ytm-vault · ${selectedTab.label}",
-                        style = MaterialTheme.typography.titleLarge,
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val isWideViewport = maxWidth >= COMPACT_WIDTH_THRESHOLD
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = "ytm-vault · ${uiState.selectedDestination.label}",
+                            style = MaterialTheme.typography.titleLarge,
+                        )
+                    },
+                )
+            },
+            bottomBar = {
+                if (!isWideViewport) {
+                    VaultCompactBottomBar(
+                        selectedDestination = uiState.selectedDestination,
+                        playerState = playerState,
+                        actions = actions,
                     )
-                },
+                }
+            },
+        ) { innerPadding ->
+            VaultBodyLayout(
+                isWideViewport = isWideViewport,
+                uiState = uiState,
+                playerState = playerState,
+                actions = actions,
+                modifier = Modifier.fillMaxSize().padding(innerPadding),
             )
-        },
-        bottomBar = {
-            VaultBottomBar(
-                selectedTab = selectedTab,
-                onSelectTab = { selectedTab = it },
+        }
+    }
+}
+
+@Composable
+private fun VaultCompactBottomBar(
+    selectedDestination: VaultDestination,
+    playerState: PlayerUiState,
+    actions: VaultShellActions,
+) {
+    Column {
+        MiniPlayerBar(
+            playerState = playerState,
+            onOpenFullPlayer = { actions.onSetFullPlayerOpen(true) },
+            onTogglePlayPause = actions.fullPlayer.onTogglePlayPause,
+            onSkipNext = actions.fullPlayer.onSkipNext,
+        )
+        VaultBottomBar(
+            selectedDestination = selectedDestination,
+            onSelectDestination = actions.onSelectDestination,
+        )
+    }
+}
+
+@Composable
+private fun VaultBodyLayout(
+    isWideViewport: Boolean,
+    uiState: VaultUiState,
+    playerState: PlayerUiState,
+    actions: VaultShellActions,
+    modifier: Modifier = Modifier,
+) {
+    Row(modifier = modifier) {
+        if (isWideViewport) {
+            VaultNavigationRail(
+                selectedDestination = uiState.selectedDestination,
+                onSelectDestination = actions.onSelectDestination,
             )
-        },
-    ) { innerPadding ->
-        LazyColumn(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item(key = "header") {
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Pre-MVP bootstrap shell for Android, Windows, and Linux.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+        }
+        Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+            Box(modifier = Modifier.weight(1f)) {
+                VaultDestinationContent(uiState = uiState, actions = actions)
+            }
+            if (isWideViewport) {
+                MiniPlayerBar(
+                    playerState = playerState,
+                    onOpenFullPlayer = { actions.onSetFullPlayerOpen(true) },
+                    onTogglePlayPause = actions.fullPlayer.onTogglePlayPause,
+                    onSkipNext = actions.fullPlayer.onSkipNext,
                 )
             }
-            items(
-                items = modules,
-                key = { it.id },
-                contentType = { "module_card" },
-            ) { module ->
-                VaultModuleCard(module = module)
-            }
         }
+    }
+}
+
+@Composable
+private fun VaultDestinationContent(
+    uiState: VaultUiState,
+    actions: VaultShellActions,
+) {
+    when (uiState.selectedDestination) {
+        VaultDestination.VAULT -> VaultScreen(uiState = uiState, actions = actions.vault)
+        VaultDestination.EXPLORE ->
+            ExploreScreen(
+                uiState = uiState,
+                onQueryChange = actions.onUpdateExploreQuery,
+                onSearch = actions.onSearchExplore,
+                onPlayRemoteTrack = actions.onPlayRemoteTrack,
+            )
+        VaultDestination.QUEUE -> QueueScreen(uiState = uiState, actions = actions.queue)
+        VaultDestination.INSIGHTS ->
+            InsightsScreen(uiState = uiState, onSelectPeriod = actions.onSelectInsightsPeriod)
     }
 }
 
 @Composable
 private fun VaultBottomBar(
-    selectedTab: VaultTab,
-    onSelectTab: (VaultTab) -> Unit,
+    selectedDestination: VaultDestination,
+    onSelectDestination: (VaultDestination) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     NavigationBar(modifier = modifier) {
-        VaultTab.entries.forEach { tab ->
+        VaultDestination.entries.forEach { destination ->
             NavigationBarItem(
-                selected = selectedTab == tab,
-                onClick = { onSelectTab(tab) },
-                icon = {
-                    Text(
-                        text = tab.badge,
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                },
-                label = {
-                    Text(
-                        text = tab.label,
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                },
+                selected = selectedDestination == destination,
+                onClick = { onSelectDestination(destination) },
+                icon = { Text(text = destination.shortBadge, style = MaterialTheme.typography.labelLarge) },
+                label = { Text(text = destination.label, style = MaterialTheme.typography.labelMedium) },
             )
         }
     }
 }
 
 @Composable
-private fun VaultModuleCard(
-    module: VaultModuleSummary,
+private fun VaultNavigationRail(
+    selectedDestination: VaultDestination,
+    onSelectDestination: (VaultDestination) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        colors =
-            CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainer,
-            ),
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = module.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = module.statusCount,
-                    style =
-                        MaterialTheme.typography.labelMedium.copy(
-                            fontFeatureSettings = "tnum",
-                        ),
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-            Text(
-                text = module.subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+    NavigationRail(modifier = modifier) {
+        VaultDestination.entries.forEach { destination ->
+            NavigationRailItem(
+                selected = selectedDestination == destination,
+                onClick = { onSelectDestination(destination) },
+                icon = { Text(text = destination.shortBadge, style = MaterialTheme.typography.labelLarge) },
+                label = { Text(text = destination.label, style = MaterialTheme.typography.labelMedium) },
             )
         }
-    }
-}
-
-@Preview
-@Composable
-private fun VaultShellScreenPreview() {
-    VaultTheme(darkTheme = true) {
-        VaultShellScreen()
     }
 }

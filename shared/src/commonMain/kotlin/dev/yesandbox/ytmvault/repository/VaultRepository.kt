@@ -3,8 +3,12 @@ package dev.yesandbox.ytmvault.repository
 import dev.yesandbox.ytmvault.db.Playlist_items
 import dev.yesandbox.ytmvault.db.VaultDatabaseQueries
 import dev.yesandbox.ytmvault.db.VaultDatabaseSession
+import dev.yesandbox.ytmvault.domain.AlbumPlayStat
+import dev.yesandbox.ytmvault.domain.ArtistPlayStat
 import dev.yesandbox.ytmvault.domain.DownloadJob
 import dev.yesandbox.ytmvault.domain.DownloadStatus
+import dev.yesandbox.ytmvault.domain.ListeningEvent
+import dev.yesandbox.ytmvault.domain.ListeningSummary
 import dev.yesandbox.ytmvault.domain.Playlist
 import dev.yesandbox.ytmvault.domain.PlaylistItem
 import dev.yesandbox.ytmvault.domain.RemotePlaylistSnapshot
@@ -13,6 +17,8 @@ import dev.yesandbox.ytmvault.domain.RemoteTrack
 import dev.yesandbox.ytmvault.domain.SyncMode
 import dev.yesandbox.ytmvault.domain.Track
 import dev.yesandbox.ytmvault.domain.TrackOrigin
+import dev.yesandbox.ytmvault.domain.TrackPlayStat
+import dev.yesandbox.ytmvault.domain.VaultHealthSummary
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.serialization.encodeToString
@@ -156,6 +162,45 @@ interface VaultRepository {
         replacementVideoId: String,
         updatedAtIso: String,
     )
+
+    suspend fun listAllPlaylists(): ImmutableList<Playlist>
+
+    suspend fun listAllTracks(): ImmutableList<Track>
+
+    suspend fun getVaultHealthSummary(): VaultHealthSummary
+
+    suspend fun recordListeningEvent(
+        event: ListeningEvent,
+        createdAtIso: String,
+    )
+
+    suspend fun getRecentListeningEvents(
+        limit: Int,
+        offset: Int = 0,
+    ): ImmutableList<ListeningEvent>
+
+    suspend fun getListeningSummary(
+        fromIso: String,
+        toIso: String,
+    ): ListeningSummary
+
+    suspend fun getTopArtists(
+        fromIso: String,
+        toIso: String,
+        limit: Int = 20,
+    ): ImmutableList<ArtistPlayStat>
+
+    suspend fun getTopTracks(
+        fromIso: String,
+        toIso: String,
+        limit: Int = 20,
+    ): ImmutableList<TrackPlayStat>
+
+    suspend fun getTopAlbums(
+        fromIso: String,
+        toIso: String,
+        limit: Int = 20,
+    ): ImmutableList<AlbumPlayStat>
 }
 
 /**
@@ -415,6 +460,111 @@ class SqlDelightVaultRepository(
             )
         }
     }
+
+    override suspend fun listAllPlaylists(): ImmutableList<Playlist> =
+        queries
+            .selectAllPlaylists()
+            .executeAsList()
+            .map { it.toDomain() }
+            .toImmutableList()
+
+    override suspend fun listAllTracks(): ImmutableList<Track> =
+        queries
+            .selectAllTracks()
+            .executeAsList()
+            .map { it.toDomain(json) }
+            .toImmutableList()
+
+    override suspend fun getVaultHealthSummary(): VaultHealthSummary {
+        val playlists = queries.selectAllPlaylists().executeAsList()
+        val tracks = queries.selectAllTracks().executeAsList()
+        val jobs = queries.selectAllDownloadJobs().executeAsList()
+        return VaultHealthSummary(
+            totalPlaylists = playlists.size,
+            totalTracks = tracks.size,
+            downloadedTracks = tracks.count { it.local_audio_path != null },
+            unavailableTracks = tracks.count { it.remote_status == RemoteStatus.UNAVAILABLE_ON_YT.name },
+            pendingJobs =
+                jobs.count {
+                    it.status == DownloadStatus.PENDING.name || it.status == DownloadStatus.RUNNING.name
+                },
+            failedJobs = jobs.count { it.status == DownloadStatus.FAILED.name },
+            pausedJobs = jobs.count { it.status == DownloadStatus.PAUSED.name },
+        )
+    }
+
+    override suspend fun recordListeningEvent(
+        event: ListeningEvent,
+        createdAtIso: String,
+    ) {
+        session.writeImmediate {
+            insertListeningEvent(
+                id = event.id,
+                video_id = event.videoId,
+                track_title = event.trackTitle,
+                artist_name = event.artistName,
+                album_title = event.albumTitle,
+                duration_sec = event.durationSec?.toLong(),
+                duration_listened_sec = event.durationListenedSec.toLong(),
+                mbid = event.mbid,
+                source = event.source.name,
+                played_at = event.playedAt,
+                created_at = createdAtIso,
+            )
+        }
+    }
+
+    override suspend fun getRecentListeningEvents(
+        limit: Int,
+        offset: Int,
+    ): ImmutableList<ListeningEvent> =
+        queries
+            .selectRecentListeningEvents(limit.toLong(), offset.toLong())
+            .executeAsList()
+            .map { it.toDomain() }
+            .toImmutableList()
+
+    override suspend fun getListeningSummary(
+        fromIso: String,
+        toIso: String,
+    ): ListeningSummary =
+        queries
+            .selectListeningSummaryBetween(fromIso, toIso)
+            .executeAsOne()
+            .toDomain()
+
+    override suspend fun getTopArtists(
+        fromIso: String,
+        toIso: String,
+        limit: Int,
+    ): ImmutableList<ArtistPlayStat> =
+        queries
+            .selectTopArtistsBetween(fromIso, toIso, limit.toLong())
+            .executeAsList()
+            .map { it.toDomain() }
+            .toImmutableList()
+
+    override suspend fun getTopTracks(
+        fromIso: String,
+        toIso: String,
+        limit: Int,
+    ): ImmutableList<TrackPlayStat> =
+        queries
+            .selectTopTracksBetween(fromIso, toIso, limit.toLong())
+            .executeAsList()
+            .map { it.toDomain() }
+            .toImmutableList()
+
+    override suspend fun getTopAlbums(
+        fromIso: String,
+        toIso: String,
+        limit: Int,
+    ): ImmutableList<AlbumPlayStat> =
+        queries
+            .selectTopAlbumsBetween(fromIso, toIso, limit.toLong())
+            .executeAsList()
+            .map { it.toDomain() }
+            .toImmutableList()
 
     companion object {
         const val MAX_BATCH_SIZE = 1_000

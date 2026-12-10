@@ -1,0 +1,368 @@
+package dev.yesandbox.ytmvault.ui
+
+import androidx.compose.runtime.Immutable
+import dev.yesandbox.ytmvault.domain.AlbumPlayStat
+import dev.yesandbox.ytmvault.domain.ArtistPlayStat
+import dev.yesandbox.ytmvault.domain.DownloadJob
+import dev.yesandbox.ytmvault.domain.ListeningEvent
+import dev.yesandbox.ytmvault.domain.ListeningSummary
+import dev.yesandbox.ytmvault.domain.Playlist
+import dev.yesandbox.ytmvault.domain.RemoteTrack
+import dev.yesandbox.ytmvault.domain.Track
+import dev.yesandbox.ytmvault.domain.TrackPlayStat
+import dev.yesandbox.ytmvault.domain.VaultHealthSummary
+import dev.yesandbox.ytmvault.domain.YouTubeMediaProvider
+import dev.yesandbox.ytmvault.downloader.LazyDownloadQueue
+import dev.yesandbox.ytmvault.player.PlayerController
+import dev.yesandbox.ytmvault.player.PlayerUiState
+import dev.yesandbox.ytmvault.player.toQueueItem
+import dev.yesandbox.ytmvault.repository.VaultRepository
+import dev.yesandbox.ytmvault.sync.ImmutableSyncEngine
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Instant
+
+/**
+ * Top-level navigation destinations for ytm-vault.
+ */
+enum class VaultDestination(
+    val label: String,
+    val shortBadge: String,
+) {
+    VAULT(label = "Vault", shortBadge = "V"),
+    EXPLORE(label = "Explore", shortBadge = "E"),
+    QUEUE(label = "Queue", shortBadge = "Q"),
+    INSIGHTS(label = "Insights", shortBadge = "I"),
+}
+
+/**
+ * Time window filters for Last.fm-style Local Listening Insights.
+ */
+enum class InsightsPeriod(
+    val label: String,
+    val daysBack: Int?,
+) {
+    LAST_7D("7d", 7),
+    LAST_1M("1m", 30),
+    LAST_3M("3m", 90),
+    LAST_6M("6m", 180),
+    LAST_1Y("1y", 365),
+    OVERALL("overall", null),
+}
+
+/**
+ * Immutable UI state for the entire ytm-vault shell.
+ */
+@Immutable
+data class VaultUiState(
+    val selectedDestination: VaultDestination = VaultDestination.VAULT,
+    val isFullPlayerOpen: Boolean = false,
+    val health: VaultHealthSummary =
+        VaultHealthSummary(
+            totalPlaylists = 0,
+            totalTracks = 0,
+            downloadedTracks = 0,
+            unavailableTracks = 0,
+            pendingJobs = 0,
+            failedJobs = 0,
+            pausedJobs = 0,
+        ),
+    val playlists: ImmutableList<Playlist> = persistentListOf(),
+    val selectedPlaylist: Playlist? = null,
+    val selectedPlaylistTracks: ImmutableList<Track> = persistentListOf(),
+    val allTracks: ImmutableList<Track> = persistentListOf(),
+    val vaultSearchQuery: String = "",
+    val vaultSearchResults: ImmutableList<Track> = persistentListOf(),
+    val isSyncingPlaylist: Boolean = false,
+    val vaultStatusMessage: String? = null,
+    val exploreQuery: String = "",
+    val exploreResults: ImmutableList<RemoteTrack> = persistentListOf(),
+    val isSearchingExplore: Boolean = false,
+    val exploreError: String? = null,
+    val downloadJobs: ImmutableList<DownloadJob> = persistentListOf(),
+    val isProcessingQueue: Boolean = false,
+    val insightsPeriod: InsightsPeriod = InsightsPeriod.LAST_7D,
+    val listeningSummary: ListeningSummary = ListeningSummary(0L, 0L, 0L, 0L),
+    val topArtists: ImmutableList<ArtistPlayStat> = persistentListOf(),
+    val topTracks: ImmutableList<TrackPlayStat> = persistentListOf(),
+    val topAlbums: ImmutableList<AlbumPlayStat> = persistentListOf(),
+    val recentPlays: ImmutableList<ListeningEvent> = persistentListOf(),
+)
+
+/**
+ * Coordinates repository queries, sync/download actions, and local analytics for the UI.
+ */
+@Suppress("TooManyFunctions", "LongParameterList")
+class VaultViewModel(
+    private val repository: VaultRepository,
+    private val mediaProvider: YouTubeMediaProvider,
+    private val syncEngine: ImmutableSyncEngine,
+    private val downloadQueue: LazyDownloadQueue,
+    val playerController: PlayerController,
+    private val scope: CoroutineScope,
+    private val nowProvider: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+) {
+    private val _uiState = MutableStateFlow(VaultUiState())
+    val uiState: StateFlow<VaultUiState> = _uiState.asStateFlow()
+    val playerState: StateFlow<PlayerUiState> = playerController.state
+
+    init {
+        refreshAll()
+    }
+
+    fun selectDestination(destination: VaultDestination) {
+        _uiState.update { it.copy(selectedDestination = destination) }
+        when (destination) {
+            VaultDestination.VAULT -> refreshVault()
+            VaultDestination.QUEUE -> refreshQueue()
+            VaultDestination.INSIGHTS -> refreshInsights()
+            VaultDestination.EXPLORE -> Unit
+        }
+    }
+
+    fun setFullPlayerOpen(open: Boolean) {
+        _uiState.update { it.copy(isFullPlayerOpen = open) }
+    }
+
+    fun refreshAll() {
+        refreshVault()
+        refreshQueue()
+        refreshInsights()
+    }
+
+    fun refreshVault() {
+        scope.launch {
+            val health = repository.getVaultHealthSummary()
+            val playlists = repository.listAllPlaylists()
+            val tracks = repository.listAllTracks()
+            val activePlaylist = _uiState.value.selectedPlaylist
+            val activeTracks =
+                if (activePlaylist != null) {
+                    repository.getPlaylistTracks(activePlaylist.id)
+                } else {
+                    persistentListOf()
+                }
+            _uiState.update {
+                it.copy(
+                    health = health,
+                    playlists = playlists,
+                    allTracks = tracks,
+                    selectedPlaylistTracks = activeTracks,
+                )
+            }
+        }
+    }
+
+    fun openPlaylist(playlist: Playlist) {
+        scope.launch {
+            val tracks = repository.getPlaylistTracks(playlist.id)
+            _uiState.update {
+                it.copy(
+                    selectedPlaylist = playlist,
+                    selectedPlaylistTracks = tracks,
+                )
+            }
+        }
+    }
+
+    fun closePlaylist() {
+        _uiState.update {
+            it.copy(
+                selectedPlaylist = null,
+                selectedPlaylistTracks = persistentListOf(),
+            )
+        }
+    }
+
+    fun updateVaultSearchQuery(query: String) {
+        _uiState.update { it.copy(vaultSearchQuery = query) }
+        if (query.isBlank()) {
+            _uiState.update { it.copy(vaultSearchResults = persistentListOf()) }
+            return
+        }
+        scope.launch {
+            val results =
+                runCatching { repository.searchTracks(query.trim()) }
+                    .getOrElse { persistentListOf() }
+            _uiState.update { it.copy(vaultSearchResults = results) }
+        }
+    }
+
+    fun syncPlaylistByBrowseId(browseId: String) {
+        val trimmed = browseId.trim()
+        if (trimmed.isEmpty()) return
+        scope.launch {
+            _uiState.update { it.copy(isSyncingPlaylist = true, vaultStatusMessage = null) }
+            runCatching { syncEngine.syncPlaylist(trimmed) }
+                .onSuccess { result ->
+                    _uiState.update {
+                        it.copy(
+                            isSyncingPlaylist = false,
+                            vaultStatusMessage =
+                                "Synced: +${result.addedCount} added, " +
+                                    "${result.restoredCount} restored, ${result.tombstonedCount} tombstoned",
+                        )
+                    }
+                    refreshVault()
+                    refreshQueue()
+                }.onFailure { error ->
+                    if (error is CancellationException) throw error
+                    _uiState.update {
+                        it.copy(
+                            isSyncingPlaylist = false,
+                            vaultStatusMessage = error.message ?: "Sync failed.",
+                        )
+                    }
+                }
+        }
+    }
+
+    fun dismissVaultStatusMessage() {
+        _uiState.update { it.copy(vaultStatusMessage = null) }
+    }
+
+    fun playVaultTracks(
+        tracks: List<Track>,
+        startIndex: Int,
+    ) {
+        val queueItems = tracks.map { it.toQueueItem() }
+        playerController.playQueue(queueItems, startIndex)
+    }
+
+    fun enqueueTrackDownload(videoId: String) {
+        scope.launch {
+            downloadQueue.enqueue(videoId)
+            refreshQueue()
+            refreshVault()
+        }
+    }
+
+    fun updateExploreQuery(query: String) {
+        _uiState.update { it.copy(exploreQuery = query) }
+    }
+
+    fun searchExplore() {
+        val query = _uiState.value.exploreQuery.trim()
+        if (query.isEmpty()) return
+        scope.launch {
+            _uiState.update { it.copy(isSearchingExplore = true, exploreError = null) }
+            runCatching { mediaProvider.searchTracks(query) }
+                .onSuccess { results ->
+                    _uiState.update {
+                        it.copy(
+                            exploreResults = results,
+                            isSearchingExplore = false,
+                        )
+                    }
+                }.onFailure { error ->
+                    if (error is CancellationException) throw error
+                    _uiState.update {
+                        it.copy(
+                            isSearchingExplore = false,
+                            exploreError = error.message ?: "Search failed.",
+                        )
+                    }
+                }
+        }
+    }
+
+    fun playRemoteTrack(track: RemoteTrack) {
+        playerController.playSingle(track.toQueueItem())
+    }
+
+    fun refreshQueue() {
+        scope.launch {
+            val jobs = repository.listDownloadJobs()
+            val health = repository.getVaultHealthSummary()
+            _uiState.update { it.copy(downloadJobs = jobs, health = health) }
+        }
+    }
+
+    fun pauseJob(jobId: String) {
+        scope.launch {
+            downloadQueue.pauseJob(jobId)
+            refreshQueue()
+        }
+    }
+
+    fun resumeJob(jobId: String) {
+        scope.launch {
+            downloadQueue.resumeJob(jobId)
+            refreshQueue()
+        }
+    }
+
+    fun pauseAllJobs() {
+        scope.launch {
+            downloadQueue.pauseAll()
+            refreshQueue()
+        }
+    }
+
+    fun resumeAllJobs() {
+        scope.launch {
+            downloadQueue.resumeAll()
+            refreshQueue()
+        }
+    }
+
+    fun runNextDownload() {
+        if (_uiState.value.isProcessingQueue) return
+        scope.launch {
+            _uiState.update { it.copy(isProcessingQueue = true) }
+            try {
+                downloadQueue.processNext()
+            } finally {
+                _uiState.update { it.copy(isProcessingQueue = false) }
+                refreshQueue()
+                refreshVault()
+            }
+        }
+    }
+
+    fun selectInsightsPeriod(period: InsightsPeriod) {
+        _uiState.update { it.copy(insightsPeriod = period) }
+        refreshInsights()
+    }
+
+    fun refreshInsights() {
+        val period = _uiState.value.insightsPeriod
+        val nowInstant = Instant.fromEpochMilliseconds(nowProvider())
+        val toIso = nowInstant.toString()
+        val fromIso =
+            period.daysBack?.let { days ->
+                (nowInstant - days.days).toString()
+            } ?: "1970-01-01T00:00:00Z"
+
+        scope.launch {
+            val summary = repository.getListeningSummary(fromIso, toIso)
+            val artists = repository.getTopArtists(fromIso, toIso, limit = INSIGHTS_LIMIT)
+            val tracks = repository.getTopTracks(fromIso, toIso, limit = INSIGHTS_LIMIT)
+            val albums = repository.getTopAlbums(fromIso, toIso, limit = INSIGHTS_LIMIT)
+            val recent = repository.getRecentListeningEvents(limit = RECENT_PLAYS_LIMIT)
+            _uiState.update {
+                it.copy(
+                    listeningSummary = summary,
+                    topArtists = artists,
+                    topTracks = tracks,
+                    topAlbums = albums,
+                    recentPlays = recent,
+                )
+            }
+        }
+    }
+
+    companion object {
+        private const val INSIGHTS_LIMIT = 10
+        private const val RECENT_PLAYS_LIMIT = 20
+    }
+}
