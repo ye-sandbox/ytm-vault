@@ -141,6 +141,11 @@ ORDER BY t.title ASC;
 selectTrackByVideoId:
 SELECT * FROM tracks WHERE video_id = ?;
 
+selectTrackByFileSha256:
+SELECT * FROM tracks
+WHERE file_sha256 = ? AND local_audio_path IS NOT NULL
+LIMIT 1;
+
 selectTracksByPlaylistId:
 SELECT t.*, pi.position, pi.origin, pi.added_at, pi.removed_from_remote_at, pi.deleted_by_user_locally
 FROM tracks t

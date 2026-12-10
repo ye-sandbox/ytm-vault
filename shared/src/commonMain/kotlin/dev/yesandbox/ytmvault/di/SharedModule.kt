@@ -1,5 +1,6 @@
 package dev.yesandbox.ytmvault.di
 
+import dev.yesandbox.ytmvault.portability.VaultExportImport
 import dev.yesandbox.ytmvault.repository.SqlDelightVaultRepository
 import dev.yesandbox.ytmvault.repository.VaultRepository
 import dev.yesandbox.ytmvault.sync.ImmutableSyncEngine
@@ -49,4 +50,5 @@ val sharedModule: Module =
         single { createSharedHttpClient() }
         single<VaultRepository> { SqlDelightVaultRepository(session = get(), json = get()) }
         single { ImmutableSyncEngine(mediaProvider = get(), repository = get()) }
+        single { VaultExportImport(repository = get(), blobStore = get(), json = get()) }
     }

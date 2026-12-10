@@ -7,13 +7,14 @@
 
 ## Active Task
 
-### [01.2] Playlist Exporter & Importer (`portability`)
+### [02.1] Pluggable `YouTubeMediaProvider` & Auth Session Vault
 
-Implement `.ytvault.json` (v1), `.m3u8`, `.csv`, and self-contained `.ytvault.zip` export/import with local vault deduplication.
+Implement in-app WebView login for `music.youtube.com` (`SAPISID`/`__Secure-3PAPISID`/`X-Goog-AuthUser` in OS Keystore/Keychain, `SAPISIDHASH` signing) and InnerTube/NewPipe adapter (+ optional Desktop `yt-dlp` fallback).
 
-- [ ] Define `.ytvault.json` (v1) manifest schema and `VaultExportImport` domain service.
-- [ ] Implement `.ytvault.json`, `.m3u8`, `.csv`, and `.ytvault.zip` exporters and importers with `video_id` / SHA-256 deduplication.
-- [ ] Write hermetic round-trip export/import tests covering offline `.zip` restore and dead-track Auto-Heal queueing.
+- [ ] Implement `AuthSessionVault` (OS Keystore/Keychain cookie persistence + `SAPISIDHASH` header signing).
+- [ ] Implement in-app WebView login flow capturing session cookies and `X-Goog-AuthUser` / `pageId`.
+- [ ] Implement `YouTubeMediaProvider` adapter (InnerTube/NewPipe + optional Desktop `yt-dlp` fallback).
+- [ ] Write hermetic unit/mocked Ktor tests for `SAPISIDHASH` signing and InnerTube parsing.
 - [ ] Verify `./gradlew allTests detekt ktlintCheck` and `git diff --check` exit 0.
 
 ---
@@ -24,13 +25,13 @@ Implement `.ytvault.json` (v1), `.m3u8`, `.csv`, and self-contained `.ytvault.zi
 |---|---|---|---|
 | [00.0] | Initial greenfield scaffolding & architecture documentation | `5fa70d3` | 2026-12-08 |
 | [00.1] | Project Bootstrap & Stack Setup | `93f787d` | 2026-12-08 |
-| [01.1] | Domain Schema & Immutable Sync Engine (incl. Last.fm ADR-005 schema) | `HEAD` | 2026-12-10 |
+| [01.1] | Domain Schema & Immutable Sync Engine (incl. Last.fm ADR-005 schema) | `8348e3b` | 2026-12-10 |
+| [01.2] | Playlist Exporter & Importer (`portability`) | `HEAD` | 2026-12-10 |
 
 ---
 
 ## Backlog (Upcoming, in priority order)
 
-- [ ] **[02.1]** Pluggable `YouTubeMediaProvider` & Auth Session Vault: Implement in-app WebView login for `music.youtube.com` (`SAPISID`/`__Secure-3PAPISID`/`X-Goog-AuthUser` in OS Keystore/Keychain, `SAPISIDHASH` signing) and InnerTube/NewPipe adapter (+ optional Desktop `yt-dlp` fallback).
 - [ ] **[03.1]** Lazy Download Queue & Auto-Heal: Implement persistent single-concurrency worker (`WorkManager` on Android, coroutine worker on Desktop) with 2–6s jitter, cookie-decoupled public stream fetch, `.opus`/`.m4a` tag/cover embedding into `/vault/`, and metadata Auto-Heal fallback.
 - [ ] **[04.1]** Authorial Mobile-First UI & Audio Players: Build original Compose Multiplatform UI (Vault health overview, Explore YTM feed, Queue & Sync, Last.fm-style Local Listening Insights/Charts, thumb-first Mini-Player/Player) wired to Media3/ExoPlayer (Android) and `mpv`/`vlcj` (Windows/Linux).
 - [ ] **[05.1]** Wi-Fi P2P Vault Sync: Implement LAN HTTP manifest diff and missing `.opus`/`.m4a` transfer paired via QR code / short-lived PIN between Android, Windows, and Linux.

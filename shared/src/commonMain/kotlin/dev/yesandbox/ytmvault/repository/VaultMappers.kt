@@ -2,6 +2,7 @@ package dev.yesandbox.ytmvault.repository
 
 import dev.yesandbox.ytmvault.db.Playlist_items
 import dev.yesandbox.ytmvault.db.Playlists
+import dev.yesandbox.ytmvault.db.SelectTrackByFileSha256
 import dev.yesandbox.ytmvault.db.SelectTracksByPlaylistId
 import dev.yesandbox.ytmvault.db.Tracks
 import dev.yesandbox.ytmvault.domain.Playlist
@@ -49,6 +50,26 @@ internal fun Tracks.toDomain(json: Json): Track =
     )
 
 internal fun SelectTracksByPlaylistId.toDomain(json: Json): Track =
+    Track(
+        videoId = video_id,
+        replacementVideoId = replacement_video_id,
+        title = title,
+        artists = decodeArtists(json, artists_json),
+        album = album,
+        durationSec = duration_sec.toInt(),
+        thumbnailUrl = thumbnail_url,
+        remoteStatus = RemoteStatus.valueOf(remote_status),
+        localAudioPath = local_audio_path,
+        localCoverPath = local_cover_path,
+        audioCodec = audio_codec,
+        bitrateKbps = bitrate_kbps?.toInt(),
+        fileSha256 = file_sha256,
+        downloadedAt = downloaded_at,
+        createdAt = created_at,
+        updatedAt = updated_at,
+    )
+
+internal fun SelectTrackByFileSha256.toDomain(json: Json): Track =
     Track(
         videoId = video_id,
         replacementVideoId = replacement_video_id,

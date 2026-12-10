@@ -38,8 +38,30 @@ data class SyncPlaylistBatchResult(
 )
 
 /**
+ * Track payload persisted during playlist import after deduplication and archive restore.
+ */
+data class ImportedTrackEntry(
+    val position: Int,
+    val videoId: String,
+    val replacementVideoId: String?,
+    val title: String,
+    val artists: ImmutableList<String>,
+    val album: String?,
+    val durationSec: Int,
+    val remoteStatus: RemoteStatus,
+    val removedFromRemoteAt: String?,
+    val localAudioPath: String?,
+    val localCoverPath: String?,
+    val audioCodec: String?,
+    val bitrateKbps: Int?,
+    val fileSha256: String?,
+    val downloadedAt: String?,
+)
+
+/**
  * Domain repository abstracting SQLite WAL persistence for playlists, tracks, and sync state.
  */
+@Suppress("TooManyFunctions")
 interface VaultRepository {
     suspend fun getPlaylistById(id: String): Playlist?
 
@@ -54,6 +76,8 @@ interface VaultRepository {
 
     suspend fun getTrackByVideoId(videoId: String): Track?
 
+    suspend fun getTrackByFileSha256(fileSha256: String): Track?
+
     suspend fun searchTracks(query: String): ImmutableList<Track>
 
     suspend fun applyRemotePlaylistSnapshot(
@@ -61,6 +85,13 @@ interface VaultRepository {
         syncedAtIso: String,
         idGenerator: () -> String,
     ): SyncPlaylistBatchResult
+
+    suspend fun saveImportedPlaylist(
+        playlist: Playlist,
+        tracks: List<ImportedTrackEntry>,
+        nowIso: String,
+        idGenerator: () -> String,
+    ): String
 
     suspend fun deleteTrackFromPlaylistLocally(
         playlistId: String,
@@ -81,6 +112,7 @@ interface VaultRepository {
  * SQLDelight-backed [VaultRepository] enforcing `BEGIN IMMEDIATE` write transactions
  * and chunked batching (`<= 1,000` rows per transaction).
  */
+@Suppress("TooManyFunctions")
 class SqlDelightVaultRepository(
     private val session: VaultDatabaseSession,
     private val json: Json,
@@ -89,6 +121,7 @@ class SqlDelightVaultRepository(
         get() = session.database.vaultDatabaseQueries
 
     private val syncBatchExecutor = VaultSyncBatchExecutor(session, json)
+    private val importBatchExecutor = VaultImportBatchExecutor(session, json)
 
     override suspend fun getPlaylistById(id: String): Playlist? =
         queries
@@ -129,6 +162,12 @@ class SqlDelightVaultRepository(
             .executeAsOneOrNull()
             ?.toDomain(json)
 
+    override suspend fun getTrackByFileSha256(fileSha256: String): Track? =
+        queries
+            .selectTrackByFileSha256(fileSha256)
+            .executeAsOneOrNull()
+            ?.toDomain(json)
+
     override suspend fun searchTracks(query: String): ImmutableList<Track> =
         queries
             .searchTracksFts(query)
@@ -144,6 +183,19 @@ class SqlDelightVaultRepository(
         syncBatchExecutor.applySnapshot(
             snapshot = snapshot,
             syncedAtIso = syncedAtIso,
+            idGenerator = idGenerator,
+        )
+
+    override suspend fun saveImportedPlaylist(
+        playlist: Playlist,
+        tracks: List<ImportedTrackEntry>,
+        nowIso: String,
+        idGenerator: () -> String,
+    ): String =
+        importBatchExecutor.saveImported(
+            playlist = playlist,
+            tracks = tracks,
+            nowIso = nowIso,
             idGenerator = idGenerator,
         )
 
@@ -371,5 +423,156 @@ private class VaultSyncBatchExecutor(
             }
         }
         return missing.size
+    }
+}
+
+private class VaultImportBatchExecutor(
+    private val session: VaultDatabaseSession,
+    private val json: Json,
+) {
+    suspend fun saveImported(
+        playlist: Playlist,
+        tracks: List<ImportedTrackEntry>,
+        nowIso: String,
+        idGenerator: () -> String,
+    ): String {
+        val playlistId = upsertPlaylist(playlist, nowIso, idGenerator)
+        val existingByVideoId =
+            session.database.vaultDatabaseQueries
+                .selectAllPlaylistItemsByPlaylistId(playlistId)
+                .executeAsList()
+                .associateBy { it.video_id }
+
+        tracks.chunked(SqlDelightVaultRepository.MAX_BATCH_SIZE).forEach { chunk ->
+            upsertImportedChunk(playlistId, chunk, existingByVideoId, nowIso, idGenerator)
+        }
+        return playlistId
+    }
+
+    private suspend fun upsertPlaylist(
+        playlist: Playlist,
+        nowIso: String,
+        idGenerator: () -> String,
+    ): String =
+        session.writeImmediate {
+            val byBrowseId = playlist.ytBrowseId?.let { selectPlaylistByBrowseId(it).executeAsOneOrNull() }
+            val existing = byBrowseId ?: selectPlaylistById(playlist.id).executeAsOneOrNull()
+            if (existing == null) {
+                val targetId = playlist.id.ifBlank { idGenerator() }
+                insertPlaylist(
+                    id = targetId,
+                    yt_browse_id = playlist.ytBrowseId,
+                    title = playlist.title,
+                    description = playlist.description,
+                    cover_local_path = playlist.coverLocalPath,
+                    sync_mode = playlist.syncMode.name,
+                    auto_heal_enabled = if (playlist.autoHealEnabled) 1L else 0L,
+                    last_synced_at = playlist.lastSyncedAt,
+                    created_at = playlist.createdAt.ifBlank { nowIso },
+                    updated_at = nowIso,
+                )
+                targetId
+            } else {
+                updatePlaylistFromSync(
+                    title = playlist.title,
+                    description = playlist.description ?: existing.description,
+                    last_synced_at = existing.last_synced_at,
+                    updated_at = nowIso,
+                    id = existing.id,
+                )
+                existing.id
+            }
+        }
+
+    private suspend fun upsertImportedChunk(
+        playlistId: String,
+        chunk: List<ImportedTrackEntry>,
+        existingByVideoId: Map<String, Playlist_items>,
+        nowIso: String,
+        idGenerator: () -> String,
+    ) {
+        session.writeImmediate {
+            chunk.forEach { entry ->
+                upsertImportedTrack(entry, nowIso)
+                upsertImportedPlaylistItem(playlistId, entry, existingByVideoId[entry.videoId], nowIso, idGenerator)
+            }
+        }
+    }
+
+    private fun VaultDatabaseQueries.upsertImportedTrack(
+        entry: ImportedTrackEntry,
+        nowIso: String,
+    ) {
+        val existingTrack = selectTrackByVideoId(entry.videoId).executeAsOneOrNull()
+        val targetStatus =
+            if (existingTrack?.remote_status == RemoteStatus.REPLACED.name) {
+                RemoteStatus.REPLACED.name
+            } else {
+                entry.remoteStatus.name
+            }
+        upsertTrack(
+            video_id = entry.videoId,
+            replacement_video_id = existingTrack?.replacement_video_id ?: entry.replacementVideoId,
+            title = entry.title,
+            artists_json = json.encodeToString(entry.artists.toList()),
+            album = entry.album,
+            duration_sec = entry.durationSec.toLong(),
+            thumbnail_url = existingTrack?.thumbnail_url,
+            remote_status = targetStatus,
+            local_audio_path = existingTrack?.local_audio_path ?: entry.localAudioPath,
+            local_cover_path = existingTrack?.local_cover_path ?: entry.localCoverPath,
+            audio_codec = existingTrack?.audio_codec ?: entry.audioCodec,
+            bitrate_kbps = existingTrack?.bitrate_kbps ?: entry.bitrateKbps?.toLong(),
+            file_sha256 = existingTrack?.file_sha256 ?: entry.fileSha256,
+            downloaded_at = existingTrack?.downloaded_at ?: entry.downloadedAt,
+            created_at = existingTrack?.created_at ?: nowIso,
+            updated_at = nowIso,
+        )
+        syncLocalMediaAndReplacement(existingTrack, entry, nowIso)
+    }
+
+    private fun VaultDatabaseQueries.syncLocalMediaAndReplacement(
+        existingTrack: dev.yesandbox.ytmvault.db.Tracks?,
+        entry: ImportedTrackEntry,
+        nowIso: String,
+    ) {
+        if (existingTrack?.local_audio_path == null && entry.localAudioPath != null) {
+            updateTrackLocalMedia(
+                local_audio_path = entry.localAudioPath,
+                local_cover_path = entry.localCoverPath ?: existingTrack?.local_cover_path,
+                audio_codec = entry.audioCodec ?: existingTrack?.audio_codec,
+                bitrate_kbps = entry.bitrateKbps?.toLong() ?: existingTrack?.bitrate_kbps,
+                file_sha256 = entry.fileSha256 ?: existingTrack?.file_sha256,
+                downloaded_at = entry.downloadedAt ?: nowIso,
+                updated_at = nowIso,
+                video_id = entry.videoId,
+            )
+        }
+        if (entry.replacementVideoId != null && existingTrack?.replacement_video_id == null) {
+            updateTrackReplacement(
+                replacement_video_id = entry.replacementVideoId,
+                updated_at = nowIso,
+                video_id = entry.videoId,
+            )
+        }
+    }
+
+    private fun VaultDatabaseQueries.upsertImportedPlaylistItem(
+        playlistId: String,
+        entry: ImportedTrackEntry,
+        existingItem: Playlist_items?,
+        nowIso: String,
+        idGenerator: () -> String,
+    ) {
+        upsertPlaylistItem(
+            id = existingItem?.id ?: idGenerator(),
+            playlist_id = playlistId,
+            video_id = entry.videoId,
+            position = entry.position.toLong(),
+            origin = existingItem?.origin ?: TrackOrigin.IMPORTED.name,
+            added_at = existingItem?.added_at ?: nowIso,
+            removed_from_remote_at = entry.removedFromRemoteAt,
+            deleted_by_user_locally = 0L,
+        )
     }
 }
