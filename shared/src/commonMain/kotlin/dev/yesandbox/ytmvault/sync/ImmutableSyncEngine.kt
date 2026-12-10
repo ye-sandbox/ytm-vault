@@ -1,0 +1,69 @@
+package dev.yesandbox.ytmvault.sync
+
+import dev.yesandbox.ytmvault.domain.RemoteStatus
+import dev.yesandbox.ytmvault.domain.SyncMode
+import dev.yesandbox.ytmvault.domain.YouTubeMediaProvider
+import dev.yesandbox.ytmvault.repository.SyncPlaylistBatchResult
+import dev.yesandbox.ytmvault.repository.VaultRepository
+import dev.yesandbox.ytmvault.util.VaultIds
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.toImmutableList
+import kotlin.time.Clock
+import kotlin.time.Instant
+
+/**
+ * Additive, tombstone-first playlist synchronization engine.
+ *
+ * Ensures upstream deletions never delete local tracks or files; missing upstream
+ * tracks are tombstoned (`removed_from_remote_at` + `UNAVAILABLE_ON_YT`) and
+ * restored if they later reappear upstream.
+ */
+class ImmutableSyncEngine(
+    private val mediaProvider: YouTubeMediaProvider,
+    private val repository: VaultRepository,
+    private val nowProvider: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+    private val isoTimestampFormatter: (Long) -> String = { millis ->
+        Instant.fromEpochMilliseconds(millis).toString()
+    },
+    private val idGenerator: () -> String = { VaultIds.newUuidV7(nowProvider()) },
+) {
+    /**
+     * Fetches the remote playlist [browseId] and applies an additive/tombstone diff locally.
+     */
+    suspend fun syncPlaylist(browseId: String): SyncPlaylistBatchResult {
+        val snapshot = mediaProvider.fetchPlaylist(browseId)
+        val syncedAtIso = isoTimestampFormatter(nowProvider())
+        val result =
+            repository.applyRemotePlaylistSnapshot(
+                snapshot = snapshot,
+                syncedAtIso = syncedAtIso,
+                idGenerator = idGenerator,
+            )
+
+        val playlist = repository.getPlaylistById(result.playlistId)
+        if (playlist?.syncMode == SyncMode.AUTO_OFFLINE) {
+            val tracks = repository.getPlaylistTracks(playlist.id)
+            tracks.forEach { track ->
+                if (track.localAudioPath == null && track.remoteStatus == RemoteStatus.AVAILABLE) {
+                    repository.enqueueDownloadJob(
+                        videoId = track.videoId,
+                        jobId = idGenerator(),
+                        nowIso = syncedAtIso,
+                    )
+                }
+            }
+        }
+
+        return result
+    }
+
+    /**
+     * Synchronizes every local playlist configured with [SyncMode.AUTO_OFFLINE] that has a remote browse ID.
+     */
+    suspend fun syncAllAutoOfflinePlaylists(): ImmutableList<SyncPlaylistBatchResult> {
+        val playlists = repository.getPlaylistsBySyncMode(SyncMode.AUTO_OFFLINE)
+        return playlists
+            .mapNotNull { playlist -> playlist.ytBrowseId?.let { syncPlaylist(it) } }
+            .toImmutableList()
+    }
+}

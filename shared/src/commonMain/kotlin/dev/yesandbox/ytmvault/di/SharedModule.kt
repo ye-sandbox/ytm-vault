@@ -1,5 +1,8 @@
 package dev.yesandbox.ytmvault.di
 
+import dev.yesandbox.ytmvault.repository.SqlDelightVaultRepository
+import dev.yesandbox.ytmvault.repository.VaultRepository
+import dev.yesandbox.ytmvault.sync.ImmutableSyncEngine
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.HttpTimeout
@@ -44,4 +47,6 @@ val sharedModule: Module =
     module {
         single { vaultJson }
         single { createSharedHttpClient() }
+        single<VaultRepository> { SqlDelightVaultRepository(session = get(), json = get()) }
+        single { ImmutableSyncEngine(mediaProvider = get(), repository = get()) }
     }

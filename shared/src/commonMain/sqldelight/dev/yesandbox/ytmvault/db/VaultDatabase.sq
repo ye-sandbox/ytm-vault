@@ -89,6 +89,33 @@ INSERT INTO playlists(
 selectAllPlaylists:
 SELECT * FROM playlists ORDER BY created_at DESC;
 
+selectPlaylistById:
+SELECT * FROM playlists WHERE id = ?;
+
+selectPlaylistByBrowseId:
+SELECT * FROM playlists WHERE yt_browse_id = ?;
+
+selectPlaylistsBySyncMode:
+SELECT * FROM playlists WHERE sync_mode = ? ORDER BY updated_at DESC;
+
+updatePlaylistFromSync:
+UPDATE playlists
+SET title = ?,
+    description = ?,
+    last_synced_at = ?,
+    updated_at = ?
+WHERE id = ?;
+
+updatePlaylistSyncPolicy:
+UPDATE playlists
+SET sync_mode = ?,
+    auto_heal_enabled = ?,
+    updated_at = ?
+WHERE id = ?;
+
+deletePlaylistById:
+DELETE FROM playlists WHERE id = ?;
+
 upsertTrack:
 INSERT INTO tracks(
     video_id, replacement_video_id, title, artists_json, album, duration_sec,
@@ -110,3 +137,200 @@ FROM tracks t
 JOIN tracks_fts fts ON t.rowid = fts.rowid
 WHERE tracks_fts MATCH ?
 ORDER BY t.title ASC;
+
+selectTrackByVideoId:
+SELECT * FROM tracks WHERE video_id = ?;
+
+selectTracksByPlaylistId:
+SELECT t.*, pi.position, pi.origin, pi.added_at, pi.removed_from_remote_at, pi.deleted_by_user_locally
+FROM tracks t
+JOIN playlist_items pi ON t.video_id = pi.video_id
+WHERE pi.playlist_id = ? AND pi.deleted_by_user_locally = 0
+ORDER BY pi.position ASC;
+
+updateTrackRemoteStatus:
+UPDATE tracks
+SET remote_status = ?,
+    updated_at = ?
+WHERE video_id = ?;
+
+updateTrackLocalMedia:
+UPDATE tracks
+SET local_audio_path = ?,
+    local_cover_path = ?,
+    audio_codec = ?,
+    bitrate_kbps = ?,
+    file_sha256 = ?,
+    downloaded_at = ?,
+    updated_at = ?
+WHERE video_id = ?;
+
+updateTrackReplacement:
+UPDATE tracks
+SET replacement_video_id = ?,
+    remote_status = 'REPLACED',
+    updated_at = ?
+WHERE video_id = ?;
+
+deleteTrackByVideoId:
+DELETE FROM tracks WHERE video_id = ?;
+
+selectAllPlaylistItemsByPlaylistId:
+SELECT * FROM playlist_items WHERE playlist_id = ? ORDER BY position ASC;
+
+selectActivePlaylistItemsByPlaylistId:
+SELECT * FROM playlist_items
+WHERE playlist_id = ? AND deleted_by_user_locally = 0
+ORDER BY position ASC;
+
+upsertPlaylistItem:
+INSERT INTO playlist_items(
+    id, playlist_id, video_id, position, origin, added_at, removed_from_remote_at, deleted_by_user_locally
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(playlist_id, video_id) DO UPDATE SET
+    position = excluded.position,
+    removed_from_remote_at = excluded.removed_from_remote_at;
+
+markPlaylistItemRemovedFromRemote:
+UPDATE playlist_items
+SET removed_from_remote_at = ?
+WHERE playlist_id = ? AND video_id = ? AND removed_from_remote_at IS NULL;
+
+markPlaylistItemDeletedLocally:
+UPDATE playlist_items
+SET deleted_by_user_locally = 1
+WHERE playlist_id = ? AND video_id = ?;
+
+countActiveTrackReferences:
+SELECT COUNT(*) FROM playlist_items
+WHERE video_id = ? AND deleted_by_user_locally = 0;
+
+enqueueDownloadJob:
+INSERT INTO download_jobs(
+    id, video_id, status, priority, attempts, last_error, next_retry_at, created_at, updated_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(video_id) DO NOTHING;
+
+selectDownloadJobByVideoId:
+SELECT * FROM download_jobs WHERE video_id = ?;
+
+selectNextPendingDownloadJob:
+SELECT * FROM download_jobs
+WHERE status = 'PENDING'
+   OR (status = 'FAILED' AND (next_retry_at IS NULL OR next_retry_at <= ?))
+ORDER BY priority DESC, created_at ASC
+LIMIT 1;
+
+updateDownloadJobStatus:
+UPDATE download_jobs
+SET status = ?,
+    attempts = ?,
+    last_error = ?,
+    next_retry_at = ?,
+    updated_at = ?
+WHERE id = ?;
+
+selectAllDownloadJobs:
+SELECT * FROM download_jobs ORDER BY priority DESC, created_at ASC;
+
+CREATE TABLE listening_events (
+    id TEXT PRIMARY KEY NOT NULL,
+    video_id TEXT REFERENCES tracks(video_id) ON DELETE SET NULL,
+    track_title TEXT NOT NULL,
+    artist_name TEXT NOT NULL,
+    album_title TEXT,
+    duration_sec INTEGER,
+    duration_listened_sec INTEGER NOT NULL,
+    mbid TEXT,
+    source TEXT NOT NULL DEFAULT 'LOCAL_VAULT', -- LOCAL_VAULT | STREAM | LASTFM_IMPORT
+    played_at TEXT NOT NULL,                    -- UTC RFC 3339
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX idx_listening_events_played_at ON listening_events(played_at);
+CREATE INDEX idx_listening_events_artist ON listening_events(artist_name);
+CREATE INDEX idx_listening_events_track ON listening_events(track_title);
+CREATE UNIQUE INDEX idx_listening_events_dedup ON listening_events(played_at, artist_name, track_title);
+
+CREATE TABLE scrobble_outbox (
+    id TEXT PRIMARY KEY NOT NULL,
+    listening_event_id TEXT NOT NULL UNIQUE REFERENCES listening_events(id) ON DELETE CASCADE,
+    status TEXT NOT NULL DEFAULT 'PENDING',     -- PENDING | SENT | EXPIRED | FAILED
+    attempts INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT,
+    next_retry_at TEXT,
+    sent_at TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX idx_scrobble_outbox_status ON scrobble_outbox(status, next_retry_at);
+
+insertListeningEvent:
+INSERT INTO listening_events(
+    id, video_id, track_title, artist_name, album_title, duration_sec,
+    duration_listened_sec, mbid, source, played_at, created_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(played_at, artist_name, track_title) DO NOTHING;
+
+selectRecentListeningEvents:
+SELECT * FROM listening_events
+ORDER BY played_at DESC
+LIMIT ? OFFSET ?;
+
+selectTopArtistsBetween:
+SELECT artist_name, COUNT(*) AS play_count, COALESCE(SUM(duration_listened_sec), 0) AS total_duration_sec
+FROM listening_events
+WHERE played_at >= ? AND played_at <= ?
+GROUP BY artist_name
+ORDER BY play_count DESC, total_duration_sec DESC
+LIMIT ?;
+
+selectTopTracksBetween:
+SELECT artist_name, track_title, MAX(video_id) AS video_id, COUNT(*) AS play_count, COALESCE(SUM(duration_listened_sec), 0) AS total_duration_sec
+FROM listening_events
+WHERE played_at >= ? AND played_at <= ?
+GROUP BY artist_name, track_title
+ORDER BY play_count DESC, total_duration_sec DESC
+LIMIT ?;
+
+selectTopAlbumsBetween:
+SELECT artist_name, album_title, COUNT(*) AS play_count, COALESCE(SUM(duration_listened_sec), 0) AS total_duration_sec
+FROM listening_events
+WHERE album_title IS NOT NULL AND played_at >= ? AND played_at <= ?
+GROUP BY artist_name, album_title
+ORDER BY play_count DESC, total_duration_sec DESC
+LIMIT ?;
+
+selectListeningSummaryBetween:
+SELECT COUNT(*) AS total_plays,
+       COUNT(DISTINCT artist_name) AS unique_artists,
+       COUNT(DISTINCT track_title) AS unique_tracks,
+       COALESCE(SUM(duration_listened_sec), 0) AS total_duration_sec
+FROM listening_events
+WHERE played_at >= ? AND played_at <= ?;
+
+enqueueScrobble:
+INSERT INTO scrobble_outbox(
+    id, listening_event_id, status, attempts, last_error, next_retry_at, sent_at, created_at, updated_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(listening_event_id) DO NOTHING;
+
+selectPendingScrobbles:
+SELECT so.*, le.video_id, le.track_title, le.artist_name, le.album_title, le.duration_sec, le.mbid, le.played_at
+FROM scrobble_outbox so
+JOIN listening_events le ON so.listening_event_id = le.id
+WHERE so.status = 'PENDING'
+   OR (so.status = 'FAILED' AND (so.next_retry_at IS NULL OR so.next_retry_at <= ?))
+ORDER BY le.played_at ASC
+LIMIT ?;
+
+updateScrobbleOutboxStatus:
+UPDATE scrobble_outbox
+SET status = ?,
+    attempts = ?,
+    last_error = ?,
+    next_retry_at = ?,
+    sent_at = ?,
+    updated_at = ?
+WHERE id = ?;

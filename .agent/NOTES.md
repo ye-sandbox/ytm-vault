@@ -23,6 +23,8 @@
 | `LazyDownloadQueue` | Background worker (`WorkManager` / Desktop coroutine) | `/vault/audio/*.opus` + `SQLite` | `download_jobs` (`PENDING/RUNNING/DONE/FAILED/PAUSED`) | Concurrency `1`, `2-6s` jitter, max `3` retries w/ full jitter, unauthenticated stream first |
 | `VaultExportImport` | `portability` module | Local filesystem / share sheet | `.ytvault.json` (v1), `.ytvault.zip`, `.m3u8`, `.csv` | See `docs/adr/ADR-001-architecture-and-vault.md` §4 |
 | `WifiPeerSync` | Ephemeral LAN HTTP server | Paired Android/Desktop client | JSON manifest diff + binary `.opus`/`.m4a` range transfer | LAN-only pairing via QR/short-lived PIN; chunked `<= 1,000` manifest rows |
+| `LastFmScrobbleClient` | `scrobbler` Ktor client + OS Keystore | `scrobble_outbox` + `listening_events` | Last.fm API 2.0 (`auth.getSession`, `track.updateNowPlaying`, `track.scrobble` <= 50/batch, `user.getRecentTracks` <= 200/page) | `session_key` stored in OS Keystore/Keychain; MD5 `api_sig`; 14-day scrobble window |
+| `LocalAnalyticsEngine` | `analytics` domain service | UI Stats / Insights views | Indexed SQLite aggregations on `listening_events` (`7d`, `1m`, `3m`, `6m`, `1y`, `overall`) | 100% offline; unifies `LOCAL_VAULT`, `STREAM`, and `LASTFM_IMPORT` events |
 
 ---
 

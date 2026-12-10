@@ -21,10 +21,15 @@ actual class VaultDatabaseDriverFactory(
                 "jdbc:sqlite:${File(baseDir, dbName).absolutePath}"
             }
 
+        val properties =
+            Properties().apply {
+                setProperty("transaction_mode", "IMMEDIATE")
+            }
+
         val driver =
             JdbcSqliteDriver(
                 url = url,
-                properties = Properties(),
+                properties = properties,
                 schema = VaultDatabase.Schema,
             )
 
