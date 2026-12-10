@@ -8,12 +8,16 @@ import dev.yesandbox.ytmvault.domain.ArtistPlayStat
 import dev.yesandbox.ytmvault.domain.DownloadJob
 import dev.yesandbox.ytmvault.domain.DownloadStatus
 import dev.yesandbox.ytmvault.domain.ListeningEvent
+import dev.yesandbox.ytmvault.domain.ListeningEventSource
 import dev.yesandbox.ytmvault.domain.ListeningSummary
+import dev.yesandbox.ytmvault.domain.ListeningTimestamp
+import dev.yesandbox.ytmvault.domain.PendingScrobble
 import dev.yesandbox.ytmvault.domain.Playlist
 import dev.yesandbox.ytmvault.domain.PlaylistItem
 import dev.yesandbox.ytmvault.domain.RemotePlaylistSnapshot
 import dev.yesandbox.ytmvault.domain.RemoteStatus
 import dev.yesandbox.ytmvault.domain.RemoteTrack
+import dev.yesandbox.ytmvault.domain.ScrobbleOutboxStatus
 import dev.yesandbox.ytmvault.domain.SyncMode
 import dev.yesandbox.ytmvault.domain.Track
 import dev.yesandbox.ytmvault.domain.TrackOrigin
@@ -201,7 +205,42 @@ interface VaultRepository {
         toIso: String,
         limit: Int = 20,
     ): ImmutableList<AlbumPlayStat>
+
+    suspend fun getListeningTimestamps(
+        fromIso: String,
+        toIso: String,
+    ): ImmutableList<ListeningTimestamp>
+
+    suspend fun getListeningEventsBetween(
+        fromIso: String,
+        toIso: String,
+    ): ImmutableList<ListeningEvent>
+
+    suspend fun importListeningEventsBatch(
+        events: List<ListeningEvent>,
+        createdAtIso: String,
+    ): Int
+
+    suspend fun getPendingScrobbles(
+        nowIso: String,
+        limit: Int = 50,
+    ): ImmutableList<PendingScrobble>
+
+    suspend fun updateScrobbleOutboxStatus(update: ScrobbleOutboxUpdate)
 }
+
+/**
+ * Parameter object for updating a row in `scrobble_outbox`.
+ */
+data class ScrobbleOutboxUpdate(
+    val outboxId: String,
+    val status: ScrobbleOutboxStatus,
+    val attempts: Int,
+    val lastError: String? = null,
+    val nextRetryAtIso: String? = null,
+    val sentAtIso: String? = null,
+    val updatedAtIso: String,
+)
 
 /**
  * SQLDelight-backed [VaultRepository] enforcing `BEGIN IMMEDIATE` write transactions
@@ -511,6 +550,20 @@ class SqlDelightVaultRepository(
                 played_at = event.playedAt,
                 created_at = createdAtIso,
             )
+            if (event.source != ListeningEventSource.LASTFM_IMPORT) {
+                enqueueScrobbleIfEventExists(
+                    id = "scrobble_${event.id}",
+                    listening_event_id = event.id,
+                    status = ScrobbleOutboxStatus.PENDING.name,
+                    attempts = 0L,
+                    last_error = null,
+                    next_retry_at = null,
+                    sent_at = null,
+                    created_at = createdAtIso,
+                    updated_at = createdAtIso,
+                    id_ = event.id,
+                )
+            }
         }
     }
 
@@ -566,8 +619,92 @@ class SqlDelightVaultRepository(
             .map { it.toDomain() }
             .toImmutableList()
 
+    override suspend fun getListeningTimestamps(
+        fromIso: String,
+        toIso: String,
+    ): ImmutableList<ListeningTimestamp> =
+        queries
+            .selectListeningTimestampsBetween(fromIso, toIso)
+            .executeAsList()
+            .map { it.toDomain() }
+            .toImmutableList()
+
+    override suspend fun getListeningEventsBetween(
+        fromIso: String,
+        toIso: String,
+    ): ImmutableList<ListeningEvent> =
+        queries
+            .selectListeningEventsBetween(fromIso, toIso)
+            .executeAsList()
+            .map { it.toDomain() }
+            .toImmutableList()
+
+    override suspend fun importListeningEventsBatch(
+        events: List<ListeningEvent>,
+        createdAtIso: String,
+    ): Int {
+        if (events.isEmpty()) return 0
+        var insertedTotal = 0
+        events.chunked(MAX_BATCH_SIZE).forEach { chunk ->
+            insertedTotal +=
+                session.writeImmediate {
+                    val before =
+                        selectListeningSummaryBetween(MIN_ISO_BOUND, MAX_ISO_BOUND)
+                            .executeAsOne()
+                            .total_plays
+                    chunk.forEach { event ->
+                        insertListeningEvent(
+                            id = event.id,
+                            video_id = event.videoId,
+                            track_title = event.trackTitle,
+                            artist_name = event.artistName,
+                            album_title = event.albumTitle,
+                            duration_sec = event.durationSec?.toLong(),
+                            duration_listened_sec = event.durationListenedSec.toLong(),
+                            mbid = event.mbid,
+                            source = event.source.name,
+                            played_at = event.playedAt,
+                            created_at = createdAtIso,
+                        )
+                    }
+                    val after =
+                        selectListeningSummaryBetween(MIN_ISO_BOUND, MAX_ISO_BOUND)
+                            .executeAsOne()
+                            .total_plays
+                    (after - before).toInt().coerceAtLeast(0)
+                }
+        }
+        return insertedTotal
+    }
+
+    override suspend fun getPendingScrobbles(
+        nowIso: String,
+        limit: Int,
+    ): ImmutableList<PendingScrobble> =
+        queries
+            .selectPendingScrobbles(nowIso, limit.toLong())
+            .executeAsList()
+            .map { it.toDomain() }
+            .toImmutableList()
+
+    override suspend fun updateScrobbleOutboxStatus(update: ScrobbleOutboxUpdate) {
+        session.writeImmediate {
+            updateScrobbleOutboxStatus(
+                status = update.status.name,
+                attempts = update.attempts.toLong(),
+                last_error = update.lastError,
+                next_retry_at = update.nextRetryAtIso,
+                sent_at = update.sentAtIso,
+                updated_at = update.updatedAtIso,
+                id = update.outboxId,
+            )
+        }
+    }
+
     companion object {
         const val MAX_BATCH_SIZE = 1_000
+        private const val MIN_ISO_BOUND = "0000-01-01T00:00:00Z"
+        private const val MAX_ISO_BOUND = "9999-12-31T23:59:59Z"
     }
 }
 

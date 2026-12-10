@@ -189,3 +189,72 @@ data class VaultHealthSummary(
     val failedJobs: Int,
     val pausedJobs: Int,
 )
+
+/**
+ * Delivery state of a queued Last.fm scrobble in `scrobble_outbox`.
+ */
+enum class ScrobbleOutboxStatus {
+    PENDING,
+    SENT,
+    EXPIRED,
+    FAILED,
+}
+
+/**
+ * Pending or retryable scrobble item joined with its underlying [ListeningEvent] metadata.
+ */
+data class PendingScrobble(
+    val outboxId: String,
+    val listeningEventId: String,
+    val videoId: String?,
+    val trackTitle: String,
+    val artistName: String,
+    val albumTitle: String?,
+    val durationSec: Int?,
+    val mbid: String?,
+    val playedAtIso: String,
+    val status: ScrobbleOutboxStatus,
+    val attempts: Int,
+)
+
+/**
+ * Lightweight timestamp + duration projection used for streak and listening clock calculations.
+ */
+data class ListeningTimestamp(
+    val playedAtIso: String,
+    val durationListenedSec: Int,
+)
+
+/**
+ * Supported offline analytics period filters.
+ */
+enum class AnalyticsPeriod(
+    val label: String,
+    val daysBack: Int?,
+) {
+    DAYS_7("7d", 7),
+    MONTH_1("1m", 30),
+    MONTH_3("3m", 90),
+    MONTH_6("6m", 180),
+    YEAR_1("1y", 365),
+    OVERALL("overall", null),
+}
+
+/**
+ * Daily listening streak metrics computed offline from `listening_events`.
+ */
+data class ListeningStreaks(
+    val currentStreakDays: Int,
+    val longestStreakDays: Int,
+    val activeDaysCount: Int,
+)
+
+/**
+ * 24-hour and 7-weekday listening distribution computed offline from `listening_events`.
+ */
+data class ListeningClock(
+    val hourlyCounts: ImmutableList<Long>,
+    val weekdayCounts: ImmutableList<Long>,
+    val peakHour: Int?,
+    val peakWeekday: Int?,
+)

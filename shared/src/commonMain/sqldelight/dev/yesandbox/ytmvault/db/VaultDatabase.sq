@@ -375,3 +375,23 @@ SET status = ?,
     sent_at = ?,
     updated_at = ?
 WHERE id = ?;
+
+enqueueScrobbleIfEventExists:
+INSERT INTO scrobble_outbox(
+    id, listening_event_id, status, attempts, last_error, next_retry_at, sent_at, created_at, updated_at
+)
+SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
+WHERE EXISTS (SELECT 1 FROM listening_events WHERE id = ?)
+ON CONFLICT(listening_event_id) DO NOTHING;
+
+selectListeningTimestampsBetween:
+SELECT played_at, duration_listened_sec
+FROM listening_events
+WHERE played_at >= ? AND played_at <= ?
+ORDER BY played_at ASC;
+
+selectListeningEventsBetween:
+SELECT *
+FROM listening_events
+WHERE played_at >= ? AND played_at <= ?
+ORDER BY played_at DESC;

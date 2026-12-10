@@ -20,6 +20,7 @@ val appModule: Module =
                 mediaProvider = get(),
                 repository = get(),
                 scope = get(),
+                scrobbleClient = get(),
             )
         }
         single {
@@ -33,6 +34,7 @@ val appModule: Module =
                 peerSyncHandler = get(),
                 peerSyncServer = get(),
                 peerSyncClient = get(),
+                analyticsEngine = get(),
             )
         }
     }

@@ -21,10 +21,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.yesandbox.ytmvault.domain.ListeningEvent
-import dev.yesandbox.ytmvault.domain.ListeningSummary
 import dev.yesandbox.ytmvault.ui.InsightsPeriod
 import dev.yesandbox.ytmvault.ui.VaultUiState
 import dev.yesandbox.ytmvault.ui.components.VaultEmptyStateCard
@@ -47,7 +47,16 @@ fun InsightsScreen(
             PeriodChipRow(selectedPeriod = uiState.insightsPeriod, onSelectPeriod = onSelectPeriod)
         }
         item(key = "summary_card") {
-            InsightsSummaryCard(summary = uiState.listeningSummary)
+            InsightsKpiCard(
+                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                items =
+                    listOf(
+                        "Plays" to uiState.listeningSummary.totalPlays.toString(),
+                        "Time" to formatMinutesLabel(uiState.listeningSummary.totalDurationSec),
+                        "Artists" to uiState.listeningSummary.uniqueArtists.toString(),
+                        "Tracks" to uiState.listeningSummary.uniqueTracks.toString(),
+                    ),
+            )
         }
         if (uiState.listeningSummary.totalPlays == 0L) {
             item(key = "insights_empty") {
@@ -59,6 +68,26 @@ fun InsightsScreen(
                 )
             }
         } else {
+            item(key = "streaks_clock_card") {
+                val peakHourText =
+                    uiState.listeningClock.peakHour?.let { hour ->
+                        "${hour.toString().padStart(2, '0')}:00"
+                    } ?: "--"
+                val peakDayText =
+                    uiState.listeningClock.peakWeekday?.let { idx ->
+                        WEEKDAY_SHORT_LABELS.getOrElse(idx) { "--" }
+                    } ?: "--"
+                InsightsKpiCard(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    items =
+                        listOf(
+                            "Streak" to "${uiState.listeningStreaks.currentStreakDays}d",
+                            "Best" to "${uiState.listeningStreaks.longestStreakDays}d",
+                            "Peak Hour" to peakHourText,
+                            "Peak Day" to peakDayText,
+                        ),
+                )
+            }
             insightsChartsItems(uiState)
         }
     }
@@ -209,19 +238,23 @@ private fun RecentPlayRow(event: ListeningEvent) {
 }
 
 @Composable
-private fun InsightsSummaryCard(summary: ListeningSummary) {
+private fun InsightsKpiCard(
+    containerColor: Color,
+    items: List<Pair<String, String>>,
+) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        colors = CardDefaults.cardColors(containerColor = containerColor),
     ) {
         Row(modifier = Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            InsightsKpi(label = "Plays", value = summary.totalPlays.toString())
-            InsightsKpi(label = "Time", value = formatMinutesLabel(summary.totalDurationSec))
-            InsightsKpi(label = "Artists", value = summary.uniqueArtists.toString())
-            InsightsKpi(label = "Tracks", value = summary.uniqueTracks.toString())
+            items.forEach { (label, value) ->
+                InsightsKpi(label = label, value = value)
+            }
         }
     }
 }
+
+private val WEEKDAY_SHORT_LABELS = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
 @Composable
 private fun InsightsKpi(

@@ -7,6 +7,8 @@ import dev.yesandbox.ytmvault.domain.DownloadJob
 import dev.yesandbox.ytmvault.domain.DownloadStatus
 import dev.yesandbox.ytmvault.domain.ListeningEvent
 import dev.yesandbox.ytmvault.domain.ListeningSummary
+import dev.yesandbox.ytmvault.domain.ListeningTimestamp
+import dev.yesandbox.ytmvault.domain.PendingScrobble
 import dev.yesandbox.ytmvault.domain.Playlist
 import dev.yesandbox.ytmvault.domain.PlaylistItem
 import dev.yesandbox.ytmvault.domain.RemotePlaylistSnapshot
@@ -23,6 +25,7 @@ import dev.yesandbox.ytmvault.player.PlaybackStatus
 import dev.yesandbox.ytmvault.portability.VaultBlobStore
 import dev.yesandbox.ytmvault.repository.DeleteTrackResult
 import dev.yesandbox.ytmvault.repository.ImportedTrackEntry
+import dev.yesandbox.ytmvault.repository.ScrobbleOutboxUpdate
 import dev.yesandbox.ytmvault.repository.SyncPlaylistBatchResult
 import dev.yesandbox.ytmvault.repository.VaultRepository
 import kotlinx.collections.immutable.ImmutableList
@@ -397,4 +400,49 @@ internal class InMemoryVaultRepository : VaultRepository {
         toIso: String,
         limit: Int,
     ): ImmutableList<AlbumPlayStat> = persistentListOf()
+
+    override suspend fun getListeningTimestamps(
+        fromIso: String,
+        toIso: String,
+    ): ImmutableList<ListeningTimestamp> =
+        listeningEvents
+            .filter { it.playedAt in fromIso..toIso }
+            .map { ListeningTimestamp(it.playedAt, it.durationListenedSec) }
+            .toImmutableList()
+
+    override suspend fun getListeningEventsBetween(
+        fromIso: String,
+        toIso: String,
+    ): ImmutableList<ListeningEvent> =
+        listeningEvents
+            .filter { it.playedAt in fromIso..toIso }
+            .sortedByDescending { it.playedAt }
+            .toImmutableList()
+
+    override suspend fun importListeningEventsBatch(
+        events: List<ListeningEvent>,
+        createdAtIso: String,
+    ): Int {
+        var inserted = 0
+        events.forEach { event ->
+            val exists =
+                listeningEvents.any {
+                    it.playedAt == event.playedAt &&
+                        it.artistName == event.artistName &&
+                        it.trackTitle == event.trackTitle
+                }
+            if (!exists) {
+                listeningEvents += event
+                inserted++
+            }
+        }
+        return inserted
+    }
+
+    override suspend fun getPendingScrobbles(
+        nowIso: String,
+        limit: Int,
+    ): ImmutableList<PendingScrobble> = persistentListOf()
+
+    override suspend fun updateScrobbleOutboxStatus(update: ScrobbleOutboxUpdate) = Unit
 }

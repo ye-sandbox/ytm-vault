@@ -1,5 +1,6 @@
 package dev.yesandbox.ytmvault.di
 
+import dev.yesandbox.ytmvault.analytics.LocalAnalyticsEngine
 import dev.yesandbox.ytmvault.auth.AuthSessionVault
 import dev.yesandbox.ytmvault.autoheal.AutoHealMatcher
 import dev.yesandbox.ytmvault.domain.YouTubeMediaProvider
@@ -14,6 +15,8 @@ import dev.yesandbox.ytmvault.portability.AutoHealQueue
 import dev.yesandbox.ytmvault.portability.VaultExportImport
 import dev.yesandbox.ytmvault.repository.SqlDelightVaultRepository
 import dev.yesandbox.ytmvault.repository.VaultRepository
+import dev.yesandbox.ytmvault.scrobbler.LastFmScrobbleClient
+import dev.yesandbox.ytmvault.scrobbler.LastFmSessionVault
 import dev.yesandbox.ytmvault.sync.ImmutableSyncEngine
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine
@@ -106,4 +109,14 @@ val sharedModule: Module =
                 json = get(),
             )
         }
+        single { LastFmSessionVault(store = get()) }
+        single {
+            LastFmScrobbleClient(
+                httpClient = get(),
+                sessionVault = get(),
+                repository = get(),
+                json = get(),
+            )
+        }
+        single { LocalAnalyticsEngine(repository = get()) }
     }

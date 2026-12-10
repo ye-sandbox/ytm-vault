@@ -1,10 +1,14 @@
 package dev.yesandbox.ytmvault.ui
 
 import androidx.compose.runtime.Immutable
+import dev.yesandbox.ytmvault.analytics.LocalAnalyticsEngine
 import dev.yesandbox.ytmvault.domain.AlbumPlayStat
+import dev.yesandbox.ytmvault.domain.AnalyticsPeriod
 import dev.yesandbox.ytmvault.domain.ArtistPlayStat
 import dev.yesandbox.ytmvault.domain.DownloadJob
+import dev.yesandbox.ytmvault.domain.ListeningClock
 import dev.yesandbox.ytmvault.domain.ListeningEvent
+import dev.yesandbox.ytmvault.domain.ListeningStreaks
 import dev.yesandbox.ytmvault.domain.ListeningSummary
 import dev.yesandbox.ytmvault.domain.Playlist
 import dev.yesandbox.ytmvault.domain.RemoteTrack
@@ -32,8 +36,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlin.time.Clock
-import kotlin.time.Duration.Companion.days
-import kotlin.time.Instant
 
 /**
  * Top-level navigation destinations for ytm-vault.
@@ -107,6 +109,8 @@ data class VaultUiState(
     val topTracks: ImmutableList<TrackPlayStat> = persistentListOf(),
     val topAlbums: ImmutableList<AlbumPlayStat> = persistentListOf(),
     val recentPlays: ImmutableList<ListeningEvent> = persistentListOf(),
+    val listeningStreaks: ListeningStreaks = ListeningStreaks(0, 0, 0),
+    val listeningClock: ListeningClock = ListeningClock(persistentListOf(), persistentListOf(), null, null),
 )
 
 /**
@@ -124,6 +128,11 @@ class VaultViewModel(
     private val peerSyncHandler: PeerSyncServerHandler? = null,
     private val peerSyncServer: PlatformPeerSyncServer? = null,
     private val peerSyncClient: WifiPeerSyncClient? = null,
+    private val analyticsEngine: LocalAnalyticsEngine =
+        LocalAnalyticsEngine(
+            repository = repository,
+            nowProvider = nowProvider,
+        ),
 ) {
     private val _uiState = MutableStateFlow(VaultUiState())
     val uiState: StateFlow<VaultUiState> = _uiState.asStateFlow()
@@ -420,31 +429,37 @@ class VaultViewModel(
     }
 
     fun refreshInsights() {
-        val period = _uiState.value.insightsPeriod
-        val nowInstant = Instant.fromEpochMilliseconds(nowProvider())
-        val toIso = nowInstant.toString()
-        val fromIso =
-            period.daysBack?.let { days ->
-                (nowInstant - days.days).toString()
-            } ?: "1970-01-01T00:00:00Z"
-
+        val period = _uiState.value.insightsPeriod.toAnalyticsPeriod()
         scope.launch {
-            val summary = repository.getListeningSummary(fromIso, toIso)
-            val artists = repository.getTopArtists(fromIso, toIso, limit = INSIGHTS_LIMIT)
-            val tracks = repository.getTopTracks(fromIso, toIso, limit = INSIGHTS_LIMIT)
-            val albums = repository.getTopAlbums(fromIso, toIso, limit = INSIGHTS_LIMIT)
-            val recent = repository.getRecentListeningEvents(limit = RECENT_PLAYS_LIMIT)
+            val snapshot =
+                analyticsEngine.loadSnapshot(
+                    period = period,
+                    limit = INSIGHTS_LIMIT,
+                    recentLimit = RECENT_PLAYS_LIMIT,
+                )
             _uiState.update {
                 it.copy(
-                    listeningSummary = summary,
-                    topArtists = artists,
-                    topTracks = tracks,
-                    topAlbums = albums,
-                    recentPlays = recent,
+                    listeningSummary = snapshot.summary,
+                    topArtists = snapshot.topArtists,
+                    topTracks = snapshot.topTracks,
+                    topAlbums = snapshot.topAlbums,
+                    recentPlays = snapshot.recentTracks,
+                    listeningStreaks = snapshot.streaks,
+                    listeningClock = snapshot.listeningClock,
                 )
             }
         }
     }
+
+    private fun InsightsPeriod.toAnalyticsPeriod(): AnalyticsPeriod =
+        when (this) {
+            InsightsPeriod.LAST_7D -> AnalyticsPeriod.DAYS_7
+            InsightsPeriod.LAST_1M -> AnalyticsPeriod.MONTH_1
+            InsightsPeriod.LAST_3M -> AnalyticsPeriod.MONTH_3
+            InsightsPeriod.LAST_6M -> AnalyticsPeriod.MONTH_6
+            InsightsPeriod.LAST_1Y -> AnalyticsPeriod.YEAR_1
+            InsightsPeriod.OVERALL -> AnalyticsPeriod.OVERALL
+        }
 
     companion object {
         private const val INSIGHTS_LIMIT = 10

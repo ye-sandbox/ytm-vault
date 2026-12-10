@@ -5,6 +5,7 @@ import dev.yesandbox.ytmvault.domain.ListeningEvent
 import dev.yesandbox.ytmvault.domain.ListeningEventSource
 import dev.yesandbox.ytmvault.domain.YouTubeMediaProvider
 import dev.yesandbox.ytmvault.repository.VaultRepository
+import dev.yesandbox.ytmvault.scrobbler.LastFmScrobbleClient
 import dev.yesandbox.ytmvault.util.VaultIds
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
@@ -65,6 +66,7 @@ class PlayerController(
         Instant.fromEpochMilliseconds(millis).toString()
     },
     private val idGenerator: () -> String = { VaultIds.newUuidV7(nowProvider()) },
+    private val scrobbleClient: LastFmScrobbleClient? = null,
 ) {
     private val _state = MutableStateFlow(PlayerUiState())
     val state: StateFlow<PlayerUiState> = _state.asStateFlow()
@@ -193,6 +195,12 @@ class PlayerController(
                 if (!localPath.isNullOrBlank()) {
                     currentSourceType = ListeningEventSource.LOCAL_VAULT
                     audioPlayer.playSource(localPath, item.title, item.artist)
+                    scrobbleClient?.updateNowPlaying(
+                        trackTitle = item.title,
+                        artistName = item.artist,
+                        albumTitle = item.album,
+                        durationSec = item.durationSec.takeIf { it > 0 },
+                    )
                 } else {
                     currentSourceType = ListeningEventSource.STREAM
                     val stream =
@@ -209,6 +217,12 @@ class PlayerController(
                         }
                     } else {
                         audioPlayer.playSource(stream.streamUrl, item.title, item.artist)
+                        scrobbleClient?.updateNowPlaying(
+                            trackTitle = item.title,
+                            artistName = item.artist,
+                            albumTitle = item.album,
+                            durationSec = item.durationSec.takeIf { it > 0 },
+                        )
                     }
                 }
             }.onFailure { error ->
@@ -300,6 +314,7 @@ class PlayerController(
         scope.launch {
             runCatching {
                 repository.recordListeningEvent(event = event, createdAtIso = nowIso)
+                scrobbleClient?.flushOutbox()
             }
         }
     }

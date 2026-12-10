@@ -7,13 +7,7 @@
 
 ## Active Task
 
-### [06.1] Last.fm Scrobbler, History Importer & Local Analytics Engine
-
-Implement `LastFmScrobbleClient` (Ktor + OS Keystore `session_key`, `track.updateNowPlaying`, batched `track.scrobble` outbox with 14-day window handling, paginated idempotent `user.getRecentTracks` historical import) and `LocalAnalyticsEngine` (offline Top Artists/Tracks/Albums, Recent Tracks, streaks, listening clock across `7d`/`1m`/`3m`/`6m`/`1y`/`overall`).
-
-- [ ] Implement `LastFmScrobbleClient` with MD5 `api_sig`, OS Keystore `session_key` persistence, `track.updateNowPlaying`, and batched `track.scrobble` outbox (`<= 50/batch`, 14-day window handling).
-- [ ] Implement paginated idempotent `user.getRecentTracks` (`<= 200/page`) historical import into `listening_events`.
-- [ ] Implement `LocalAnalyticsEngine` (offline Top Artists/Tracks/Albums, Recent Tracks, streaks, listening clock across `7d`/`1m`/`3m`/`6m`/`1y`/`overall`) and verify `./gradlew allTests detekt ktlintCheck` and `git diff --check` exit 0.
+- (All planned roadmap tasks completed. Awaiting new roadmap items or `[99.1]` release tagging upon explicit human request.)
 
 ---
 
@@ -28,7 +22,8 @@ Implement `LastFmScrobbleClient` (Ktor + OS Keystore `session_key`, `track.updat
 | [02.1] | Pluggable `YouTubeMediaProvider` & Auth Session Vault | `7e94d57` | 2026-12-10 |
 | [03.1] | Lazy Download Queue & Auto-Heal | `ef0e6aa` | 2026-12-10 |
 | [04.1] | Authorial Mobile-First UI & Audio Players | `fb5093f` | 2026-12-10 |
-| [05.1] | Wi-Fi P2P Vault Sync | `HEAD` | 2026-12-10 |
+| [05.1] | Wi-Fi P2P Vault Sync | `8a536d3` | 2026-12-10 |
+| [06.1] | Last.fm Scrobbler, History Importer & Local Analytics Engine | `HEAD` | 2026-12-10 |
 
 ---
 
