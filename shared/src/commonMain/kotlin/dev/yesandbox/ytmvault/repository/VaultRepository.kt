@@ -3,6 +3,7 @@ package dev.yesandbox.ytmvault.repository
 import dev.yesandbox.ytmvault.db.Playlist_items
 import dev.yesandbox.ytmvault.db.VaultDatabaseQueries
 import dev.yesandbox.ytmvault.db.VaultDatabaseSession
+import dev.yesandbox.ytmvault.domain.DownloadJob
 import dev.yesandbox.ytmvault.domain.DownloadStatus
 import dev.yesandbox.ytmvault.domain.Playlist
 import dev.yesandbox.ytmvault.domain.PlaylistItem
@@ -105,6 +106,55 @@ interface VaultRepository {
         jobId: String,
         nowIso: String,
         priority: Int = 0,
+    )
+
+    suspend fun getDownloadJobByVideoId(videoId: String): DownloadJob?
+
+    suspend fun listDownloadJobs(): ImmutableList<DownloadJob>
+
+    suspend fun claimNextDownloadJob(nowIso: String): DownloadJob?
+
+    @Suppress("LongParameterList")
+    suspend fun updateDownloadJobStatus(
+        jobId: String,
+        status: DownloadStatus,
+        attempts: Int,
+        lastError: String?,
+        nextRetryAt: String?,
+        updatedAtIso: String,
+    )
+
+    suspend fun pauseDownloadJob(
+        jobId: String,
+        nowIso: String,
+    )
+
+    suspend fun resumeDownloadJob(
+        jobId: String,
+        nowIso: String,
+    )
+
+    suspend fun pauseAllDownloadJobs(nowIso: String)
+
+    suspend fun resumeAllDownloadJobs(nowIso: String)
+
+    suspend fun resetStuckRunningJobs(nowIso: String)
+
+    @Suppress("LongParameterList")
+    suspend fun updateTrackLocalMedia(
+        videoId: String,
+        localAudioPath: String,
+        localCoverPath: String?,
+        audioCodec: String,
+        bitrateKbps: Int,
+        fileSha256: String,
+        downloadedAtIso: String,
+    )
+
+    suspend fun bindTrackReplacement(
+        videoId: String,
+        replacementVideoId: String,
+        updatedAtIso: String,
     )
 }
 
@@ -242,6 +292,126 @@ class SqlDelightVaultRepository(
                 next_retry_at = null,
                 created_at = nowIso,
                 updated_at = nowIso,
+            )
+        }
+    }
+
+    override suspend fun getDownloadJobByVideoId(videoId: String): DownloadJob? =
+        queries
+            .selectDownloadJobByVideoId(videoId)
+            .executeAsOneOrNull()
+            ?.toDomain()
+
+    override suspend fun listDownloadJobs(): ImmutableList<DownloadJob> =
+        queries
+            .selectAllDownloadJobs()
+            .executeAsList()
+            .map { it.toDomain() }
+            .toImmutableList()
+
+    override suspend fun claimNextDownloadJob(nowIso: String): DownloadJob? =
+        session.writeImmediate {
+            val next = selectNextPendingDownloadJob(nowIso).executeAsOneOrNull() ?: return@writeImmediate null
+            updateDownloadJobStatus(
+                status = DownloadStatus.RUNNING.name,
+                attempts = next.attempts,
+                last_error = next.last_error,
+                next_retry_at = next.next_retry_at,
+                updated_at = nowIso,
+                id = next.id,
+            )
+            selectDownloadJobById(next.id).executeAsOneOrNull()?.toDomain()
+        }
+
+    override suspend fun updateDownloadJobStatus(
+        jobId: String,
+        status: DownloadStatus,
+        attempts: Int,
+        lastError: String?,
+        nextRetryAt: String?,
+        updatedAtIso: String,
+    ) {
+        session.writeImmediate {
+            updateDownloadJobStatus(
+                status = status.name,
+                attempts = attempts.toLong(),
+                last_error = lastError,
+                next_retry_at = nextRetryAt,
+                updated_at = updatedAtIso,
+                id = jobId,
+            )
+        }
+    }
+
+    override suspend fun pauseDownloadJob(
+        jobId: String,
+        nowIso: String,
+    ) {
+        session.writeImmediate {
+            pauseDownloadJobById(updated_at = nowIso, id = jobId)
+        }
+    }
+
+    override suspend fun resumeDownloadJob(
+        jobId: String,
+        nowIso: String,
+    ) {
+        session.writeImmediate {
+            resumeDownloadJobById(updated_at = nowIso, id = jobId)
+        }
+    }
+
+    override suspend fun pauseAllDownloadJobs(nowIso: String) {
+        session.writeImmediate {
+            pauseAllRunnableDownloadJobs(updated_at = nowIso)
+        }
+    }
+
+    override suspend fun resumeAllDownloadJobs(nowIso: String) {
+        session.writeImmediate {
+            resumeAllPausedDownloadJobs(updated_at = nowIso)
+        }
+    }
+
+    override suspend fun resetStuckRunningJobs(nowIso: String) {
+        session.writeImmediate {
+            resetRunningDownloadJobs(updated_at = nowIso)
+        }
+    }
+
+    override suspend fun updateTrackLocalMedia(
+        videoId: String,
+        localAudioPath: String,
+        localCoverPath: String?,
+        audioCodec: String,
+        bitrateKbps: Int,
+        fileSha256: String,
+        downloadedAtIso: String,
+    ) {
+        session.writeImmediate {
+            updateTrackLocalMedia(
+                local_audio_path = localAudioPath,
+                local_cover_path = localCoverPath,
+                audio_codec = audioCodec,
+                bitrate_kbps = bitrateKbps.toLong(),
+                file_sha256 = fileSha256,
+                downloaded_at = downloadedAtIso,
+                updated_at = downloadedAtIso,
+                video_id = videoId,
+            )
+        }
+    }
+
+    override suspend fun bindTrackReplacement(
+        videoId: String,
+        replacementVideoId: String,
+        updatedAtIso: String,
+    ) {
+        session.writeImmediate {
+            updateTrackReplacement(
+                replacement_video_id = replacementVideoId,
+                updated_at = updatedAtIso,
+                video_id = videoId,
             )
         }
     }

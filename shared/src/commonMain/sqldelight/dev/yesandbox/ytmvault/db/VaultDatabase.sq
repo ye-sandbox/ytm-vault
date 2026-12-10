@@ -216,13 +216,16 @@ INSERT INTO download_jobs(
 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(video_id) DO NOTHING;
 
+selectDownloadJobById:
+SELECT * FROM download_jobs WHERE id = ?;
+
 selectDownloadJobByVideoId:
 SELECT * FROM download_jobs WHERE video_id = ?;
 
 selectNextPendingDownloadJob:
 SELECT * FROM download_jobs
 WHERE status = 'PENDING'
-   OR (status = 'FAILED' AND (next_retry_at IS NULL OR next_retry_at <= ?))
+   OR (status = 'FAILED' AND attempts < 3 AND (next_retry_at IS NULL OR next_retry_at <= ?))
 ORDER BY priority DESC, created_at ASC
 LIMIT 1;
 
@@ -234,6 +237,36 @@ SET status = ?,
     next_retry_at = ?,
     updated_at = ?
 WHERE id = ?;
+
+pauseDownloadJobById:
+UPDATE download_jobs
+SET status = 'PAUSED',
+    updated_at = ?
+WHERE id = ? AND status IN ('PENDING', 'FAILED');
+
+resumeDownloadJobById:
+UPDATE download_jobs
+SET status = 'PENDING',
+    updated_at = ?
+WHERE id = ? AND status = 'PAUSED';
+
+pauseAllRunnableDownloadJobs:
+UPDATE download_jobs
+SET status = 'PAUSED',
+    updated_at = ?
+WHERE status IN ('PENDING', 'FAILED');
+
+resumeAllPausedDownloadJobs:
+UPDATE download_jobs
+SET status = 'PENDING',
+    updated_at = ?
+WHERE status = 'PAUSED';
+
+resetRunningDownloadJobs:
+UPDATE download_jobs
+SET status = 'PENDING',
+    updated_at = ?
+WHERE status = 'RUNNING';
 
 selectAllDownloadJobs:
 SELECT * FROM download_jobs ORDER BY priority DESC, created_at ASC;

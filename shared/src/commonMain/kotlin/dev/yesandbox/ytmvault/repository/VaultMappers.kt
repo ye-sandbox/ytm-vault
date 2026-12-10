@@ -1,10 +1,13 @@
 package dev.yesandbox.ytmvault.repository
 
+import dev.yesandbox.ytmvault.db.Download_jobs
 import dev.yesandbox.ytmvault.db.Playlist_items
 import dev.yesandbox.ytmvault.db.Playlists
 import dev.yesandbox.ytmvault.db.SelectTrackByFileSha256
 import dev.yesandbox.ytmvault.db.SelectTracksByPlaylistId
 import dev.yesandbox.ytmvault.db.Tracks
+import dev.yesandbox.ytmvault.domain.DownloadJob
+import dev.yesandbox.ytmvault.domain.DownloadStatus
 import dev.yesandbox.ytmvault.domain.Playlist
 import dev.yesandbox.ytmvault.domain.PlaylistItem
 import dev.yesandbox.ytmvault.domain.RemoteStatus
@@ -99,6 +102,19 @@ internal fun Playlist_items.toDomain(): PlaylistItem =
         addedAt = added_at,
         removedFromRemoteAt = removed_from_remote_at,
         deletedByUserLocally = deleted_by_user_locally != 0L,
+    )
+
+internal fun Download_jobs.toDomain(): DownloadJob =
+    DownloadJob(
+        id = id,
+        videoId = video_id,
+        status = DownloadStatus.valueOf(status),
+        priority = priority.toInt(),
+        attempts = attempts.toInt(),
+        lastError = last_error,
+        nextRetryAt = next_retry_at,
+        createdAt = created_at,
+        updatedAt = updated_at,
     )
 
 private fun decodeArtists(

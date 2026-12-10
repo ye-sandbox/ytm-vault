@@ -45,6 +45,21 @@ enum class DownloadStatus {
 }
 
 /**
+ * Persistent background audio download job queued for a track.
+ */
+data class DownloadJob(
+    val id: String,
+    val videoId: String,
+    val status: DownloadStatus,
+    val priority: Int,
+    val attempts: Int,
+    val lastError: String?,
+    val nextRetryAt: String?,
+    val createdAt: String,
+    val updatedAt: String,
+)
+
+/**
  * Local representation of a music playlist in the immutable vault.
  */
 data class Playlist(

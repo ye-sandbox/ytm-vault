@@ -1,9 +1,13 @@
 package dev.yesandbox.ytmvault.di
 
 import dev.yesandbox.ytmvault.auth.AuthSessionVault
+import dev.yesandbox.ytmvault.autoheal.AutoHealMatcher
 import dev.yesandbox.ytmvault.domain.YouTubeMediaProvider
+import dev.yesandbox.ytmvault.downloader.AudioMetadataTagger
+import dev.yesandbox.ytmvault.downloader.LazyDownloadQueue
 import dev.yesandbox.ytmvault.media.InnerTubeClient
 import dev.yesandbox.ytmvault.media.InnerTubeYouTubeMediaProvider
+import dev.yesandbox.ytmvault.portability.AutoHealQueue
 import dev.yesandbox.ytmvault.portability.VaultExportImport
 import dev.yesandbox.ytmvault.repository.SqlDelightVaultRepository
 import dev.yesandbox.ytmvault.repository.VaultRepository
@@ -62,5 +66,25 @@ val sharedModule: Module =
         }
         single<VaultRepository> { SqlDelightVaultRepository(session = get(), json = get()) }
         single { ImmutableSyncEngine(mediaProvider = get(), repository = get()) }
-        single { VaultExportImport(repository = get(), blobStore = get(), json = get()) }
+        single { AutoHealMatcher(mediaProvider = get(), repository = get()) }
+        single<AutoHealQueue> { get<AutoHealMatcher>() }
+        single { AudioMetadataTagger() }
+        single {
+            LazyDownloadQueue(
+                repository = get(),
+                mediaProvider = get(),
+                httpClient = get(),
+                blobStore = get(),
+                autoHealMatcher = get(),
+                tagger = get(),
+            )
+        }
+        single {
+            VaultExportImport(
+                repository = get(),
+                blobStore = get(),
+                json = get(),
+                autoHealQueue = get(),
+            )
+        }
     }
