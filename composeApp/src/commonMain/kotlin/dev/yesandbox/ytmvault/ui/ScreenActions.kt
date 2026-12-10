@@ -51,7 +51,7 @@ data class VaultScreenActions(
 )
 
 /**
- * Grouped user actions for the Lazy Download Queue screen.
+ * Grouped user actions for the Lazy Download Queue & Wi-Fi P2P Sync screen.
  */
 @Immutable
 data class QueueScreenActions(
@@ -60,4 +60,8 @@ data class QueueScreenActions(
     val onRunNext: () -> Unit,
     val onPauseJob: (String) -> Unit,
     val onResumeJob: (String) -> Unit,
+    val onStartPeerServer: () -> Unit = {},
+    val onStopPeerServer: () -> Unit = {},
+    val onUpdatePeerConnectInput: (String) -> Unit = {},
+    val onSyncFromPeer: () -> Unit = {},
 )

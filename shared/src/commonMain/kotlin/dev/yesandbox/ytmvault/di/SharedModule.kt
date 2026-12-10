@@ -7,6 +7,9 @@ import dev.yesandbox.ytmvault.downloader.AudioMetadataTagger
 import dev.yesandbox.ytmvault.downloader.LazyDownloadQueue
 import dev.yesandbox.ytmvault.media.InnerTubeClient
 import dev.yesandbox.ytmvault.media.InnerTubeYouTubeMediaProvider
+import dev.yesandbox.ytmvault.peersync.PeerSyncServerHandler
+import dev.yesandbox.ytmvault.peersync.PlatformPeerSyncServer
+import dev.yesandbox.ytmvault.peersync.WifiPeerSyncClient
 import dev.yesandbox.ytmvault.portability.AutoHealQueue
 import dev.yesandbox.ytmvault.portability.VaultExportImport
 import dev.yesandbox.ytmvault.repository.SqlDelightVaultRepository
@@ -85,6 +88,22 @@ val sharedModule: Module =
                 blobStore = get(),
                 json = get(),
                 autoHealQueue = get(),
+            )
+        }
+        single {
+            PeerSyncServerHandler(
+                repository = get(),
+                blobStore = get(),
+                json = get(),
+            )
+        }
+        single { PlatformPeerSyncServer(handler = get()) }
+        single {
+            WifiPeerSyncClient(
+                httpClient = get(),
+                repository = get(),
+                blobStore = get(),
+                json = get(),
             )
         }
     }

@@ -30,6 +30,9 @@ val appModule: Module =
                 downloadQueue = get(),
                 playerController = get(),
                 scope = get(),
+                peerSyncHandler = get(),
+                peerSyncServer = get(),
+                peerSyncClient = get(),
             )
         }
     }

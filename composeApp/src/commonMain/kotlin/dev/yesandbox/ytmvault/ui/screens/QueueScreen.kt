@@ -15,6 +15,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -46,6 +47,9 @@ fun QueueScreen(
     ) {
         item(key = "queue_controls") {
             QueueControlsCard(uiState = uiState, actions = actions)
+        }
+        item(key = "wifi_peer_sync") {
+            WifiPeerSyncCard(uiState = uiState, actions = actions)
         }
         if (uiState.downloadJobs.isEmpty()) {
             item(key = "queue_empty") {
@@ -192,5 +196,99 @@ private fun DownloadJobActionButton(
             }
         }
         DownloadStatus.RUNNING, DownloadStatus.DONE -> Unit
+    }
+}
+
+@Composable
+private fun WifiPeerSyncCard(
+    uiState: VaultUiState,
+    actions: QueueScreenActions,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(text = "Wi-Fi P2P Vault Sync", style = MaterialTheme.typography.titleLarge)
+            Text(
+                text = "Pair Android, Windows, and Linux vaults over LAN using a short-lived PIN or QR pairing URI.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            PeerServerShareSection(uiState = uiState, actions = actions)
+            PeerClientConnectSection(uiState = uiState, actions = actions)
+        }
+    }
+}
+
+@Composable
+private fun PeerServerShareSection(
+    uiState: VaultUiState,
+    actions: QueueScreenActions,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (uiState.isPeerServerRunning) {
+                FilledTonalButton(
+                    onClick = actions.onStopPeerServer,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                ) {
+                    Text("Stop Sharing")
+                }
+            } else {
+                Button(
+                    onClick = actions.onStartPeerServer,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                ) {
+                    Text("Share Vault on LAN")
+                }
+            }
+        }
+        if (uiState.isPeerServerRunning) {
+            Text(
+                text = "Endpoint: ${uiState.peerEndpointLabel.orEmpty()} · PIN: ${uiState.peerPin.orEmpty()}",
+                style = MaterialTheme.typography.labelLarge,
+            )
+            uiState.peerPairingUri?.let { uri ->
+                Text(
+                    text = uri,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PeerClientConnectSection(
+    uiState: VaultUiState,
+    actions: QueueScreenActions,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(
+            value = uiState.peerConnectInput,
+            onValueChange = actions.onUpdatePeerConnectInput,
+            label = { Text("Peer Pairing URI (ytmvault://pair?...)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Button(
+            onClick = actions.onSyncFromPeer,
+            enabled = !uiState.isPeerSyncing && uiState.peerConnectInput.isNotBlank(),
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+        ) {
+            Text(if (uiState.isPeerSyncing) "Syncing Peer..." else "Pair & Sync")
+        }
+        uiState.peerSyncStatus?.let { status ->
+            Text(
+                text = status,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }

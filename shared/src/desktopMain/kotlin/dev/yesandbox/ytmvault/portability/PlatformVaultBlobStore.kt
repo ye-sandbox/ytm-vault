@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.RandomAccessFile
 import java.security.MessageDigest
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
@@ -12,6 +13,7 @@ import java.util.zip.ZipOutputStream
 /**
  * Desktop JVM filesystem-backed [VaultBlobStore].
  */
+@Suppress("TooManyFunctions")
 actual class PlatformVaultBlobStore actual constructor(
     private val vaultRootDir: String,
 ) : VaultBlobStore {
@@ -26,9 +28,38 @@ actual class PlatformVaultBlobStore actual constructor(
             File(path).isFile
         }
 
+    actual override suspend fun fileSizeBytes(path: String): Long? =
+        withContext(Dispatchers.IO) {
+            val file = File(path)
+            if (file.isFile) file.length() else null
+        }
+
     actual override suspend fun readBytes(path: String): ByteArray =
         withContext(Dispatchers.IO) {
             File(path).readBytes()
+        }
+
+    actual override suspend fun readBytesRange(
+        path: String,
+        startInclusive: Long,
+        endInclusive: Long,
+    ): ByteArray =
+        withContext(Dispatchers.IO) {
+            val file = File(path)
+            require(file.isFile) { "File not found: $path" }
+            val fileLength = file.length()
+            if (fileLength <= 0L || startInclusive >= fileLength || endInclusive < startInclusive) {
+                return@withContext ByteArray(0)
+            }
+            val clampedStart = startInclusive.coerceAtLeast(0L)
+            val clampedEnd = endInclusive.coerceAtMost(fileLength - 1L)
+            val length = (clampedEnd - clampedStart + 1L).toInt()
+            val buffer = ByteArray(length)
+            RandomAccessFile(file, "r").use { raf ->
+                raf.seek(clampedStart)
+                raf.readFully(buffer)
+            }
+            buffer
         }
 
     actual override suspend fun writeAudio(

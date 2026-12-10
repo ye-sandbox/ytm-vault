@@ -102,6 +102,10 @@ private fun buildShellActions(viewModel: VaultViewModel): VaultShellActions =
                 onRunNext = viewModel::runNextDownload,
                 onPauseJob = viewModel::pauseJob,
                 onResumeJob = viewModel::resumeJob,
+                onStartPeerServer = viewModel::startPeerServer,
+                onStopPeerServer = viewModel::stopPeerServer,
+                onUpdatePeerConnectInput = viewModel::updatePeerConnectInput,
+                onSyncFromPeer = viewModel::syncFromPeer,
             ),
     )
 

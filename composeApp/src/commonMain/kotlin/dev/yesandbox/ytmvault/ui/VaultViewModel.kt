@@ -13,6 +13,10 @@ import dev.yesandbox.ytmvault.domain.TrackPlayStat
 import dev.yesandbox.ytmvault.domain.VaultHealthSummary
 import dev.yesandbox.ytmvault.domain.YouTubeMediaProvider
 import dev.yesandbox.ytmvault.downloader.LazyDownloadQueue
+import dev.yesandbox.ytmvault.peersync.PeerPairingUri
+import dev.yesandbox.ytmvault.peersync.PeerSyncServerHandler
+import dev.yesandbox.ytmvault.peersync.PlatformPeerSyncServer
+import dev.yesandbox.ytmvault.peersync.WifiPeerSyncClient
 import dev.yesandbox.ytmvault.player.PlayerController
 import dev.yesandbox.ytmvault.player.PlayerUiState
 import dev.yesandbox.ytmvault.player.toQueueItem
@@ -90,6 +94,13 @@ data class VaultUiState(
     val exploreError: String? = null,
     val downloadJobs: ImmutableList<DownloadJob> = persistentListOf(),
     val isProcessingQueue: Boolean = false,
+    val isPeerServerRunning: Boolean = false,
+    val peerEndpointLabel: String? = null,
+    val peerPin: String? = null,
+    val peerPairingUri: String? = null,
+    val peerConnectInput: String = "",
+    val isPeerSyncing: Boolean = false,
+    val peerSyncStatus: String? = null,
     val insightsPeriod: InsightsPeriod = InsightsPeriod.LAST_7D,
     val listeningSummary: ListeningSummary = ListeningSummary(0L, 0L, 0L, 0L),
     val topArtists: ImmutableList<ArtistPlayStat> = persistentListOf(),
@@ -110,6 +121,9 @@ class VaultViewModel(
     val playerController: PlayerController,
     private val scope: CoroutineScope,
     private val nowProvider: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+    private val peerSyncHandler: PeerSyncServerHandler? = null,
+    private val peerSyncServer: PlatformPeerSyncServer? = null,
+    private val peerSyncClient: WifiPeerSyncClient? = null,
 ) {
     private val _uiState = MutableStateFlow(VaultUiState())
     val uiState: StateFlow<VaultUiState> = _uiState.asStateFlow()
@@ -325,6 +339,77 @@ class VaultViewModel(
                 _uiState.update { it.copy(isProcessingQueue = false) }
                 refreshQueue()
                 refreshVault()
+            }
+        }
+    }
+
+    fun startPeerServer() {
+        val server = peerSyncServer ?: return
+        val handler = peerSyncHandler ?: return
+        val endpoint = server.start()
+        val pairing = handler.createPairingSession(host = endpoint.host, port = endpoint.port)
+        val uri = PeerPairingUri.encode(pairing)
+        _uiState.update {
+            it.copy(
+                isPeerServerRunning = true,
+                peerEndpointLabel = "${endpoint.host}:${endpoint.port}",
+                peerPin = pairing.pin,
+                peerPairingUri = uri,
+                peerSyncStatus = "LAN pairing server active on ${endpoint.host}:${endpoint.port}",
+            )
+        }
+    }
+
+    fun stopPeerServer() {
+        peerSyncServer?.stop()
+        _uiState.update {
+            it.copy(
+                isPeerServerRunning = false,
+                peerEndpointLabel = null,
+                peerPin = null,
+                peerPairingUri = null,
+                peerSyncStatus = "LAN pairing server stopped",
+            )
+        }
+    }
+
+    fun updatePeerConnectInput(input: String) {
+        _uiState.update { it.copy(peerConnectInput = input) }
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    fun syncFromPeer() {
+        val client = peerSyncClient ?: return
+        val rawInput = _uiState.value.peerConnectInput.trim()
+        if (rawInput.isBlank() || _uiState.value.isPeerSyncing) return
+        scope.launch {
+            _uiState.update { it.copy(isPeerSyncing = true, peerSyncStatus = "Pairing & syncing from peer...") }
+            try {
+                val report = client.pairAndSync(pairingUri = rawInput)
+                val failureSuffix =
+                    if (report.sha256Failures.isNotEmpty()) {
+                        " (${report.sha256Failures.size} SHA-256 mismatch)"
+                    } else {
+                        ""
+                    }
+                _uiState.update {
+                    it.copy(
+                        isPeerSyncing = false,
+                        peerSyncStatus =
+                            "Synced ${report.playlistsSynced} playlists, ${report.audioFilesTransferred} audio, " +
+                                "${report.coverFilesTransferred} covers$failureSuffix",
+                    )
+                }
+                refreshAll()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isPeerSyncing = false,
+                        peerSyncStatus = e.message ?: "Peer sync failed",
+                    )
+                }
             }
         }
     }
