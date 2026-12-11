@@ -5,6 +5,29 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.colorspace.ColorSpaces
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+
+/**
+ * Converts polar OKLCH coordinates to sRGB [Color] via [ColorSpaces.Oklab] for KMP `commonMain`.
+ */
+fun oklch(
+    l: Float,
+    c: Float,
+    hDeg: Float,
+    alpha: Float = 1f,
+): Color {
+    val hRad = hDeg * (PI / 180.0)
+    return Color(
+        red = l,
+        green = (c * cos(hRad)).toFloat(),
+        blue = (c * sin(hRad)).toFloat(),
+        alpha = alpha,
+        colorSpace = ColorSpaces.Oklab,
+    ).convert(ColorSpaces.Srgb)
+}
 
 private val VaultEmerald = Color(0xFF1DB989)
 private val VaultOnEmerald = Color(0xFF002116)

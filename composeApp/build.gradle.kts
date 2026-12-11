@@ -30,6 +30,7 @@ kotlin {
             implementation(libs.lifecycle.viewmodel.compose)
             implementation(libs.coil.compose)
             implementation(libs.coil.network.ktor3)
+            implementation(libs.haze)
         }
 
         commonTest.dependencies {

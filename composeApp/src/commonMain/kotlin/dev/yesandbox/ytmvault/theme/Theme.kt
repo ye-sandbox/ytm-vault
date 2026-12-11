@@ -18,6 +18,7 @@ fun vaultSemanticColors(): VaultSemanticColors =
 
 /**
  * Root Material 3 theme for ytm-vault across Android and Desktop targets.
+ * Dynamic color is intentionally disabled to preserve Tablyn semantic tokens.
  */
 @Composable
 fun VaultTheme(
@@ -28,6 +29,7 @@ fun VaultTheme(
     MaterialTheme(
         colorScheme = colorScheme,
         typography = VaultTypography,
+        shapes = VaultShapes,
         content = content,
     )
 }

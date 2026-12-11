@@ -17,11 +17,11 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.yesandbox.ytmvault.player.PlayerUiState
 import dev.yesandbox.ytmvault.theme.VaultTheme
 import dev.yesandbox.ytmvault.ui.FullPlayerActions
@@ -51,8 +51,8 @@ fun YtmVaultApp(
     modifier: Modifier = Modifier,
     viewModel: VaultViewModel = koinInject(),
 ) {
-    val uiState by viewModel.uiState.collectAsState()
-    val playerState by viewModel.playerState.collectAsState()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val playerState by viewModel.playerState.collectAsStateWithLifecycle()
     val actions = remember(viewModel) { buildShellActions(viewModel) }
 
     VaultTheme {
