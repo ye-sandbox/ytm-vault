@@ -1,6 +1,12 @@
 package dev.yesandbox.ytmvault
 
+import dev.yesandbox.ytmvault.auth.AuthSessionVault
+import dev.yesandbox.ytmvault.auth.InMemoryAuthSessionStore
+import dev.yesandbox.ytmvault.auth.YouTubeAuthSession
+import dev.yesandbox.ytmvault.auth.YouTubeLoginResult
 import dev.yesandbox.ytmvault.autoheal.AutoHealMatcher
+import dev.yesandbox.ytmvault.di.createSharedHttpClient
+import dev.yesandbox.ytmvault.di.vaultJson
 import dev.yesandbox.ytmvault.domain.DownloadStatus
 import dev.yesandbox.ytmvault.domain.ListeningEvent
 import dev.yesandbox.ytmvault.domain.ListeningEventSource
@@ -11,13 +17,24 @@ import dev.yesandbox.ytmvault.domain.SyncMode
 import dev.yesandbox.ytmvault.domain.Track
 import dev.yesandbox.ytmvault.downloader.LazyDownloadQueue
 import dev.yesandbox.ytmvault.player.PlayerController
+import dev.yesandbox.ytmvault.portability.VaultExportImport
+import dev.yesandbox.ytmvault.scrobbler.LastFmScrobbleClient
+import dev.yesandbox.ytmvault.scrobbler.LastFmSession
+import dev.yesandbox.ytmvault.scrobbler.LastFmSessionStore
+import dev.yesandbox.ytmvault.scrobbler.LastFmSessionVault
 import dev.yesandbox.ytmvault.sync.ImmutableSyncEngine
 import dev.yesandbox.ytmvault.ui.InsightsPeriod
 import dev.yesandbox.ytmvault.ui.VaultDestination
+import dev.yesandbox.ytmvault.ui.VaultExportFormat
 import dev.yesandbox.ytmvault.ui.VaultViewModel
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockEngineConfig
+import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.respondOk
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.headersOf
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -28,6 +45,10 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.time.Instant
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -84,6 +105,186 @@ class VaultViewModelTest {
             )
             testScope.cancel()
         }
+
+    @Test
+    fun authAndLastFmFlows() =
+        runTest {
+            val repo = createSeededRepository()
+            val mediaProvider = createFakeMediaProvider()
+            val testScope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
+            val viewModel = createFullTestViewModel(repo, mediaProvider, testScope)
+            advanceUntilIdle()
+
+            viewModel.handleYouTubeLoginResult(
+                YouTubeLoginResult.Success(
+                    YouTubeAuthSession(
+                        sapisid = "sap",
+                        authUser = "1",
+                        updatedAtIso = "2026-12-10T00:00:00Z",
+                    ),
+                ),
+            )
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.isYouTubeAuthenticated)
+            assertEquals("1", viewModel.uiState.value.youTubeAuthUser)
+
+            viewModel.logoutYouTube()
+            advanceUntilIdle()
+            assertFalse(viewModel.uiState.value.isYouTubeAuthenticated)
+
+            viewModel.beginLastFmAuth("k", "s")
+            advanceUntilIdle()
+            assertEquals("tok-123", viewModel.uiState.value.pendingLastFmAuthToken)
+            assertNotNull(viewModel.uiState.value.lastFmAuthApprovalUrl)
+
+            viewModel.completeLastFmAuth("k", "s", "")
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.isLastFmConnected)
+            assertEquals("yegear", viewModel.uiState.value.lastFmUsername)
+
+            viewModel.flushLastFmScrobbles()
+            viewModel.importLastFmHistory(maxPages = 1)
+            advanceUntilIdle()
+            assertTrue(
+                viewModel.uiState.value.lastFmStatusMessage
+                    ?.contains("Imported") == true,
+            )
+
+            viewModel.disconnectLastFm()
+            advanceUntilIdle()
+            assertFalse(viewModel.uiState.value.isLastFmConnected)
+            assertNull(viewModel.uiState.value.lastFmUsername)
+            testScope.cancel()
+        }
+
+    @Test
+    fun portabilityAndAutoHealFlows() =
+        runTest {
+            val repo = createSeededRepository()
+            repo.tracks += createUnavailableTrack()
+            val mediaProvider = createFakeMediaProvider()
+            val blobStore = FakeVaultBlobStore()
+            val testScope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
+            val viewModel = createFullTestViewModel(repo, mediaProvider, testScope, blobStore)
+            advanceUntilIdle()
+
+            assertEquals(1, viewModel.uiState.value.unavailableTracks.size)
+
+            viewModel.exportPlaylist("pl-1", VaultExportFormat.JSON, "/tmp/out.ytvault.json")
+            advanceUntilIdle()
+            assertTrue(blobStore.exists("/tmp/out.ytvault.json"))
+
+            viewModel.importPlaylist(VaultExportFormat.JSON, "/tmp/out.ytvault.json")
+            advanceUntilIdle()
+            assertTrue(
+                viewModel.uiState.value.portabilityStatusMessage
+                    ?.contains("Imported") == true,
+            )
+
+            viewModel.bindManualReplacement("vid-dead", "https://youtu.be/newVid99")
+            advanceUntilIdle()
+            assertTrue(
+                viewModel.uiState.value.vaultStatusMessage
+                    ?.contains("newVid99") == true,
+            )
+
+            viewModel.syncPlaylistByBrowseId("https://music.youtube.com/playlist?list=PL_FROM_URL")
+            advanceUntilIdle()
+            assertTrue(
+                viewModel.uiState.value.vaultStatusMessage
+                    ?.contains("Synced:") == true,
+            )
+            testScope.cancel()
+        }
+
+    private fun createUnavailableTrack(): Track =
+        Track(
+            videoId = "vid-dead",
+            replacementVideoId = null,
+            title = "Dead Track",
+            artists = persistentListOf("Artist"),
+            album = "Album",
+            durationSec = 212,
+            thumbnailUrl = null,
+            remoteStatus = RemoteStatus.UNAVAILABLE_ON_YT,
+            localAudioPath = null,
+            localCoverPath = null,
+            audioCodec = null,
+            bitrateKbps = null,
+            fileSha256 = null,
+            downloadedAt = null,
+            createdAt = "2026-12-10T00:00:00Z",
+            updatedAt = "2026-12-10T00:00:00Z",
+        )
+
+    private fun createFullTestViewModel(
+        repo: InMemoryVaultRepository,
+        mediaProvider: FakeMediaProvider,
+        scope: CoroutineScope,
+        blobStore: FakeVaultBlobStore = FakeVaultBlobStore(),
+    ): VaultViewModel {
+        val dispatcher =
+            scope.coroutineContext[kotlin.coroutines.ContinuationInterceptor]
+                as? kotlinx.coroutines.CoroutineDispatcher
+        val engineConfig =
+            MockEngineConfig().apply {
+                if (dispatcher != null) {
+                    this.dispatcher = dispatcher
+                }
+                addHandler { request ->
+                    val body =
+                        when (request.url.parameters["method"]) {
+                            "auth.getToken" -> """{"token":"tok-123"}"""
+                            "auth.getSession" -> """{"session":{"name":"yegear","key":"sk-123"}}"""
+                            "user.getRecentTracks" -> """{"recenttracks":{"@attr":{"totalPages":"1"},"track":[]}}"""
+                            else -> """{"lfm":{"status":"ok"}}"""
+                        }
+                    respond(
+                        content = body,
+                        headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+                    )
+                }
+            }
+        val mockEngine = MockEngine(engineConfig)
+        val sessionStore =
+            object : LastFmSessionStore {
+                private var session: LastFmSession? = null
+
+                override suspend fun load(): LastFmSession? = session
+
+                override suspend fun save(session: LastFmSession) {
+                    this.session = session
+                }
+
+                override suspend fun clear() {
+                    session = null
+                }
+            }
+        val lfmVault = LastFmSessionVault(sessionStore)
+        val lfmClient = LastFmScrobbleClient(createSharedHttpClient(mockEngine), lfmVault, repo, vaultJson)
+        val autoHeal = AutoHealMatcher(mediaProvider = mediaProvider, repository = repo)
+        val downloadQueue =
+            LazyDownloadQueue(
+                repository = repo,
+                mediaProvider = mediaProvider,
+                httpClient = HttpClient(MockEngine { respondOk("") }),
+                blobStore = blobStore,
+                autoHealMatcher = autoHeal,
+            )
+        return VaultViewModel(
+            repository = repo,
+            mediaProvider = mediaProvider,
+            syncEngine = ImmutableSyncEngine(mediaProvider = mediaProvider, repository = repo),
+            downloadQueue = downloadQueue,
+            playerController = PlayerController(FakeAudioPlayer(), mediaProvider, repo, scope),
+            scope = scope,
+            authSessionVault = AuthSessionVault(InMemoryAuthSessionStore()),
+            lastFmSessionVault = lfmVault,
+            lastFmScrobbleClient = lfmClient,
+            vaultExportImport = VaultExportImport(repository = repo, blobStore = blobStore, json = vaultJson),
+            autoHealMatcher = autoHeal,
+        )
+    }
 
     private fun createFakeMediaProvider(): FakeMediaProvider =
         FakeMediaProvider().apply {

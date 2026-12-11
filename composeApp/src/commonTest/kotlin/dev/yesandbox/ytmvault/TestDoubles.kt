@@ -116,7 +116,9 @@ internal class FakeMediaProvider : YouTubeMediaProvider {
 }
 
 internal class FakeVaultBlobStore : VaultBlobStore {
-    override suspend fun exists(path: String): Boolean = false
+    val textFiles = mutableMapOf<String, String>()
+
+    override suspend fun exists(path: String): Boolean = textFiles.containsKey(path)
 
     override suspend fun readBytes(path: String): ByteArray = byteArrayOf()
 
@@ -144,9 +146,11 @@ internal class FakeVaultBlobStore : VaultBlobStore {
     override suspend fun writeText(
         destinationPath: String,
         content: String,
-    ) = Unit
+    ) {
+        textFiles[destinationPath] = content
+    }
 
-    override suspend fun readText(sourcePath: String): String = ""
+    override suspend fun readText(sourcePath: String): String = textFiles[sourcePath].orEmpty()
 }
 
 @Suppress("TooManyFunctions")

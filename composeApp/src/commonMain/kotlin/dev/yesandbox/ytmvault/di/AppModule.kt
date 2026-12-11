@@ -35,6 +35,11 @@ val appModule: Module =
                 peerSyncServer = get(),
                 peerSyncClient = get(),
                 analyticsEngine = get(),
+                authSessionVault = get(),
+                lastFmSessionVault = get(),
+                lastFmScrobbleClient = get(),
+                vaultExportImport = get(),
+                autoHealMatcher = get(),
             )
         }
     }

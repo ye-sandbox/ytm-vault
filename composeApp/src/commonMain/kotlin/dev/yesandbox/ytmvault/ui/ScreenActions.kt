@@ -1,9 +1,23 @@
 package dev.yesandbox.ytmvault.ui
 
 import androidx.compose.runtime.Immutable
+import dev.yesandbox.ytmvault.auth.YouTubeLoginResult
 import dev.yesandbox.ytmvault.domain.Playlist
 import dev.yesandbox.ytmvault.domain.RemoteTrack
 import dev.yesandbox.ytmvault.domain.Track
+
+/**
+ * Supported portable vault export/import formats.
+ */
+enum class VaultExportFormat(
+    val extension: String,
+    val label: String,
+) {
+    JSON(extension = ".ytvault.json", label = "JSON"),
+    ZIP(extension = ".ytvault.zip", label = "ZIP"),
+    M3U8(extension = ".m3u8", label = "M3U8"),
+    CSV(extension = ".csv", label = "CSV"),
+}
 
 /**
  * Top-level hoisted shell callbacks avoiding ViewModel forwarding across Composables.
@@ -19,6 +33,7 @@ data class VaultShellActions(
     val fullPlayer: FullPlayerActions,
     val vault: VaultScreenActions,
     val queue: QueueScreenActions,
+    val settings: SettingsScreenActions = SettingsScreenActions(),
 )
 
 /**
@@ -48,6 +63,10 @@ data class VaultScreenActions(
     val onClosePlaylist: () -> Unit,
     val onPlayTracks: (List<Track>, Int) -> Unit,
     val onEnqueueDownload: (String) -> Unit,
+    val onHealTrack: (String) -> Unit = {},
+    val onHealAllUnavailable: () -> Unit = {},
+    val onBindManualReplacement: (String, String) -> Unit = { _, _ -> },
+    val onRemoveTrackFromPlaylist: (String, String) -> Unit = { _, _ -> },
 )
 
 /**
@@ -64,4 +83,21 @@ data class QueueScreenActions(
     val onStopPeerServer: () -> Unit = {},
     val onUpdatePeerConnectInput: (String) -> Unit = {},
     val onSyncFromPeer: () -> Unit = {},
+)
+
+/**
+ * Grouped user actions for Accounts (YouTube Music & Last.fm), Portability, and Maintenance.
+ */
+@Immutable
+data class SettingsScreenActions(
+    val onYouTubeLoginResult: (YouTubeLoginResult) -> Unit = {},
+    val onYouTubeLogout: () -> Unit = {},
+    val onBeginLastFmAuth: (String, String) -> Unit = { _, _ -> },
+    val onCompleteLastFmAuth: (String, String, String) -> Unit = { _, _, _ -> },
+    val onDisconnectLastFm: () -> Unit = {},
+    val onFlushLastFmScrobbles: () -> Unit = {},
+    val onImportLastFmHistory: (String?, String?, Int) -> Unit = { _, _, _ -> },
+    val onExportPlaylist: (String, VaultExportFormat, String) -> Unit = { _, _, _ -> },
+    val onImportPlaylist: (VaultExportFormat, String) -> Unit = { _, _ -> },
+    val onHealAllUnavailable: () -> Unit = {},
 )

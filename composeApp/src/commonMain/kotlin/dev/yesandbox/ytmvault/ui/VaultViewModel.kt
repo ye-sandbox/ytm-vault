@@ -2,6 +2,9 @@ package dev.yesandbox.ytmvault.ui
 
 import androidx.compose.runtime.Immutable
 import dev.yesandbox.ytmvault.analytics.LocalAnalyticsEngine
+import dev.yesandbox.ytmvault.auth.AuthSessionVault
+import dev.yesandbox.ytmvault.auth.YouTubeLoginResult
+import dev.yesandbox.ytmvault.autoheal.AutoHealMatcher
 import dev.yesandbox.ytmvault.domain.AlbumPlayStat
 import dev.yesandbox.ytmvault.domain.AnalyticsPeriod
 import dev.yesandbox.ytmvault.domain.ArtistPlayStat
@@ -11,6 +14,7 @@ import dev.yesandbox.ytmvault.domain.ListeningEvent
 import dev.yesandbox.ytmvault.domain.ListeningStreaks
 import dev.yesandbox.ytmvault.domain.ListeningSummary
 import dev.yesandbox.ytmvault.domain.Playlist
+import dev.yesandbox.ytmvault.domain.RemoteStatus
 import dev.yesandbox.ytmvault.domain.RemoteTrack
 import dev.yesandbox.ytmvault.domain.Track
 import dev.yesandbox.ytmvault.domain.TrackPlayStat
@@ -24,10 +28,16 @@ import dev.yesandbox.ytmvault.peersync.WifiPeerSyncClient
 import dev.yesandbox.ytmvault.player.PlayerController
 import dev.yesandbox.ytmvault.player.PlayerUiState
 import dev.yesandbox.ytmvault.player.toQueueItem
+import dev.yesandbox.ytmvault.portability.VaultExportImport
 import dev.yesandbox.ytmvault.repository.VaultRepository
+import dev.yesandbox.ytmvault.scrobbler.LastFmImportProgress
+import dev.yesandbox.ytmvault.scrobbler.LastFmScrobbleClient
+import dev.yesandbox.ytmvault.scrobbler.LastFmSessionVault
 import dev.yesandbox.ytmvault.sync.ImmutableSyncEngine
+import dev.yesandbox.ytmvault.sync.PlaylistBrowseIdParser
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -48,6 +58,7 @@ enum class VaultDestination(
     EXPLORE(label = "Explore", shortBadge = "E"),
     QUEUE(label = "Queue", shortBadge = "Q"),
     INSIGHTS(label = "Insights", shortBadge = "I"),
+    SETTINGS(label = "Settings", shortBadge = "S"),
 }
 
 /**
@@ -86,10 +97,23 @@ data class VaultUiState(
     val selectedPlaylist: Playlist? = null,
     val selectedPlaylistTracks: ImmutableList<Track> = persistentListOf(),
     val allTracks: ImmutableList<Track> = persistentListOf(),
+    val unavailableTracks: ImmutableList<Track> = persistentListOf(),
+    val isHealingTracks: Boolean = false,
     val vaultSearchQuery: String = "",
     val vaultSearchResults: ImmutableList<Track> = persistentListOf(),
     val isSyncingPlaylist: Boolean = false,
     val vaultStatusMessage: String? = null,
+    val isYouTubeAuthenticated: Boolean = false,
+    val youTubeAuthUser: String? = null,
+    val isLastFmConnected: Boolean = false,
+    val lastFmUsername: String? = null,
+    val pendingLastFmAuthToken: String? = null,
+    val lastFmAuthApprovalUrl: String? = null,
+    val isLastFmBusy: Boolean = false,
+    val lastFmImportProgress: LastFmImportProgress? = null,
+    val lastFmStatusMessage: String? = null,
+    val isPortabilityBusy: Boolean = false,
+    val portabilityStatusMessage: String? = null,
     val exploreQuery: String = "",
     val exploreResults: ImmutableList<RemoteTrack> = persistentListOf(),
     val isSearchingExplore: Boolean = false,
@@ -133,10 +157,33 @@ class VaultViewModel(
             repository = repository,
             nowProvider = nowProvider,
         ),
+    private val authSessionVault: AuthSessionVault? = null,
+    private val lastFmSessionVault: LastFmSessionVault? = null,
+    private val lastFmScrobbleClient: LastFmScrobbleClient? = null,
+    private val vaultExportImport: VaultExportImport? = null,
+    private val autoHealMatcher: AutoHealMatcher? = null,
 ) {
     private val _uiState = MutableStateFlow(VaultUiState())
     val uiState: StateFlow<VaultUiState> = _uiState.asStateFlow()
     val playerState: StateFlow<PlayerUiState> = playerController.state
+
+    private val settingsCoordinator =
+        VaultSettingsCoordinator(
+            uiState = _uiState,
+            repository = repository,
+            downloadQueue = downloadQueue,
+            nowProvider = nowProvider,
+            authSessionVault = authSessionVault,
+            lastFmSessionVault = lastFmSessionVault,
+            lastFmScrobbleClient = lastFmScrobbleClient,
+            vaultExportImport = vaultExportImport,
+            autoHealMatcher = autoHealMatcher,
+            onRefreshVaultAndQueue = {
+                refreshVault()
+                refreshQueue()
+            },
+            onRefreshInsights = ::refreshInsights,
+        )
 
     init {
         refreshAll()
@@ -148,6 +195,7 @@ class VaultViewModel(
             VaultDestination.VAULT -> refreshVault()
             VaultDestination.QUEUE -> refreshQueue()
             VaultDestination.INSIGHTS -> refreshInsights()
+            VaultDestination.SETTINGS -> refreshAccountStatus()
             VaultDestination.EXPLORE -> Unit
         }
     }
@@ -160,6 +208,7 @@ class VaultViewModel(
         refreshVault()
         refreshQueue()
         refreshInsights()
+        refreshAccountStatus()
     }
 
     fun refreshVault() {
@@ -179,6 +228,10 @@ class VaultViewModel(
                     health = health,
                     playlists = playlists,
                     allTracks = tracks,
+                    unavailableTracks =
+                        tracks
+                            .filter { track -> track.remoteStatus == RemoteStatus.UNAVAILABLE_ON_YT }
+                            .toImmutableList(),
                     selectedPlaylistTracks = activeTracks,
                 )
             }
@@ -221,11 +274,10 @@ class VaultViewModel(
     }
 
     fun syncPlaylistByBrowseId(browseId: String) {
-        val trimmed = browseId.trim()
-        if (trimmed.isEmpty()) return
+        val normalized = PlaylistBrowseIdParser.parsePlaylistBrowseId(browseId) ?: return
         scope.launch {
             _uiState.update { it.copy(isSyncingPlaylist = true, vaultStatusMessage = null) }
-            runCatching { syncEngine.syncPlaylist(trimmed) }
+            runCatching { syncEngine.syncPlaylist(normalized) }
                 .onSuccess { result ->
                     _uiState.update {
                         it.copy(
@@ -448,6 +500,93 @@ class VaultViewModel(
                     listeningClock = snapshot.listeningClock,
                 )
             }
+        }
+    }
+
+    fun refreshAccountStatus() {
+        scope.launch { settingsCoordinator.refreshAccountStatus() }
+    }
+
+    fun handleYouTubeLoginResult(result: YouTubeLoginResult) {
+        scope.launch { settingsCoordinator.handleYouTubeLoginResult(result) }
+    }
+
+    fun logoutYouTube() {
+        scope.launch { settingsCoordinator.logoutYouTube() }
+    }
+
+    fun beginLastFmAuth(
+        apiKey: String,
+        apiSecret: String,
+    ) {
+        scope.launch { settingsCoordinator.beginLastFmAuth(apiKey, apiSecret) }
+    }
+
+    fun completeLastFmAuth(
+        apiKey: String,
+        apiSecret: String,
+        token: String,
+    ) {
+        scope.launch { settingsCoordinator.completeLastFmAuth(apiKey, apiSecret, token) }
+    }
+
+    fun disconnectLastFm() {
+        scope.launch { settingsCoordinator.disconnectLastFm() }
+    }
+
+    fun flushLastFmScrobbles() {
+        scope.launch { settingsCoordinator.flushLastFmScrobbles() }
+    }
+
+    fun importLastFmHistory(
+        username: String? = null,
+        apiKey: String? = null,
+        maxPages: Int = Int.MAX_VALUE,
+    ) {
+        scope.launch { settingsCoordinator.importLastFmHistory(username, apiKey, maxPages) }
+    }
+
+    fun exportPlaylist(
+        playlistId: String,
+        format: VaultExportFormat,
+        destinationPath: String,
+    ) {
+        scope.launch { settingsCoordinator.exportPlaylist(playlistId, format, destinationPath) }
+    }
+
+    fun importPlaylist(
+        format: VaultExportFormat,
+        sourcePath: String,
+    ) {
+        scope.launch { settingsCoordinator.importPlaylist(format, sourcePath) }
+    }
+
+    fun healTrack(videoId: String) {
+        scope.launch { settingsCoordinator.healTrack(videoId) }
+    }
+
+    fun healAllUnavailable() {
+        scope.launch { settingsCoordinator.healAllUnavailable() }
+    }
+
+    fun bindManualReplacement(
+        originalVideoId: String,
+        replacementInput: String,
+    ) {
+        scope.launch { settingsCoordinator.bindManualReplacement(originalVideoId, replacementInput) }
+    }
+
+    fun removeTrackFromPlaylist(
+        playlistId: String,
+        videoId: String,
+    ) {
+        if (playlistId.isBlank() || videoId.isBlank()) return
+        scope.launch {
+            repository.deleteTrackFromPlaylistLocally(playlistId = playlistId, videoId = videoId)
+            _uiState.update {
+                it.copy(vaultStatusMessage = "Removed track from playlist.")
+            }
+            refreshVault()
         }
     }
 

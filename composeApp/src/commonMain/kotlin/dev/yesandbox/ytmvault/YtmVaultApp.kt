@@ -26,6 +26,7 @@ import dev.yesandbox.ytmvault.player.PlayerUiState
 import dev.yesandbox.ytmvault.theme.VaultTheme
 import dev.yesandbox.ytmvault.ui.FullPlayerActions
 import dev.yesandbox.ytmvault.ui.QueueScreenActions
+import dev.yesandbox.ytmvault.ui.SettingsScreenActions
 import dev.yesandbox.ytmvault.ui.VaultDestination
 import dev.yesandbox.ytmvault.ui.VaultScreenActions
 import dev.yesandbox.ytmvault.ui.VaultShellActions
@@ -36,6 +37,7 @@ import dev.yesandbox.ytmvault.ui.player.MiniPlayerBar
 import dev.yesandbox.ytmvault.ui.screens.ExploreScreen
 import dev.yesandbox.ytmvault.ui.screens.InsightsScreen
 import dev.yesandbox.ytmvault.ui.screens.QueueScreen
+import dev.yesandbox.ytmvault.ui.screens.SettingsScreen
 import dev.yesandbox.ytmvault.ui.screens.VaultScreen
 import org.koin.compose.koinInject
 
@@ -94,6 +96,10 @@ private fun buildShellActions(viewModel: VaultViewModel): VaultShellActions =
                 onClosePlaylist = viewModel::closePlaylist,
                 onPlayTracks = viewModel::playVaultTracks,
                 onEnqueueDownload = viewModel::enqueueTrackDownload,
+                onHealTrack = viewModel::healTrack,
+                onHealAllUnavailable = viewModel::healAllUnavailable,
+                onBindManualReplacement = viewModel::bindManualReplacement,
+                onRemoveTrackFromPlaylist = viewModel::removeTrackFromPlaylist,
             ),
         queue =
             QueueScreenActions(
@@ -107,6 +113,21 @@ private fun buildShellActions(viewModel: VaultViewModel): VaultShellActions =
                 onUpdatePeerConnectInput = viewModel::updatePeerConnectInput,
                 onSyncFromPeer = viewModel::syncFromPeer,
             ),
+        settings = buildSettingsActions(viewModel),
+    )
+
+private fun buildSettingsActions(viewModel: VaultViewModel): SettingsScreenActions =
+    SettingsScreenActions(
+        onYouTubeLoginResult = viewModel::handleYouTubeLoginResult,
+        onYouTubeLogout = viewModel::logoutYouTube,
+        onBeginLastFmAuth = viewModel::beginLastFmAuth,
+        onCompleteLastFmAuth = viewModel::completeLastFmAuth,
+        onDisconnectLastFm = viewModel::disconnectLastFm,
+        onFlushLastFmScrobbles = viewModel::flushLastFmScrobbles,
+        onImportLastFmHistory = viewModel::importLastFmHistory,
+        onExportPlaylist = viewModel::exportPlaylist,
+        onImportPlaylist = viewModel::importPlaylist,
+        onHealAllUnavailable = viewModel::healAllUnavailable,
     )
 
 @Composable
@@ -243,6 +264,7 @@ private fun VaultDestinationContent(
         VaultDestination.QUEUE -> QueueScreen(uiState = uiState, actions = actions.queue)
         VaultDestination.INSIGHTS ->
             InsightsScreen(uiState = uiState, onSelectPeriod = actions.onSelectInsightsPeriod)
+        VaultDestination.SETTINGS -> SettingsScreen(uiState = uiState, actions = actions.settings)
     }
 }
 
