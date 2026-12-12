@@ -1,17 +1,24 @@
+@file:Suppress("MatchingDeclarationName")
+
 package dev.yesandbox.ytmvault.theme
 
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Shapes
 import androidx.compose.ui.unit.dp
 
-/**
- * Tablyn-aligned Material 3 shape scale for ytm-vault (`outer = inner + padding`).
- */
+object VaultRadii {
+    val Hairline = 2.dp
+    val Small = 8.dp
+    val Medium = 12.dp
+    val Large = 14.dp
+    val Sheet = 18.dp
+}
+
 val VaultShapes =
     Shapes(
-        extraSmall = RoundedCornerShape(2.dp),
-        small = RoundedCornerShape(8.dp),
-        medium = RoundedCornerShape(12.dp),
-        large = RoundedCornerShape(14.dp),
-        extraLarge = RoundedCornerShape(18.dp),
+        extraSmall = RoundedCornerShape(VaultRadii.Hairline),
+        small = RoundedCornerShape(VaultRadii.Small),
+        medium = RoundedCornerShape(VaultRadii.Medium),
+        large = RoundedCornerShape(VaultRadii.Large),
+        extraLarge = RoundedCornerShape(VaultRadii.Sheet),
     )

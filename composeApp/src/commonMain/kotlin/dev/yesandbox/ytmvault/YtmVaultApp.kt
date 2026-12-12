@@ -1,47 +1,44 @@
 package dev.yesandbox.ytmvault
 
-import androidx.compose.foundation.layout.Box
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.yesandbox.ytmvault.player.PlayerUiState
 import dev.yesandbox.ytmvault.theme.VaultTheme
+import dev.yesandbox.ytmvault.theme.VaultThemeController
+import dev.yesandbox.ytmvault.theme.VaultThemePreferences
 import dev.yesandbox.ytmvault.ui.FullPlayerActions
 import dev.yesandbox.ytmvault.ui.QueueScreenActions
 import dev.yesandbox.ytmvault.ui.SettingsScreenActions
 import dev.yesandbox.ytmvault.ui.VaultDestination
 import dev.yesandbox.ytmvault.ui.VaultScreenActions
 import dev.yesandbox.ytmvault.ui.VaultShellActions
+import dev.yesandbox.ytmvault.ui.VaultThemeActions
 import dev.yesandbox.ytmvault.ui.VaultUiState
 import dev.yesandbox.ytmvault.ui.VaultViewModel
 import dev.yesandbox.ytmvault.ui.player.FullPlayerSheet
-import dev.yesandbox.ytmvault.ui.player.MiniPlayerBar
+import dev.yesandbox.ytmvault.ui.player.fullPlayerEnterTransition
+import dev.yesandbox.ytmvault.ui.player.fullPlayerExitTransition
 import dev.yesandbox.ytmvault.ui.screens.ExploreScreen
 import dev.yesandbox.ytmvault.ui.screens.InsightsScreen
 import dev.yesandbox.ytmvault.ui.screens.QueueScreen
 import dev.yesandbox.ytmvault.ui.screens.SettingsScreen
 import dev.yesandbox.ytmvault.ui.screens.VaultScreen
+import dev.yesandbox.ytmvault.ui.shell.CompactVaultLayout
+import dev.yesandbox.ytmvault.ui.shell.ExpandedVaultLayout
 import org.koin.compose.koinInject
 
-private val COMPACT_WIDTH_THRESHOLD = 720.dp
+private val CompactWidthThreshold = 720.dp
 
 /**
  * Root Compose Multiplatform application entry point wired to Koin [VaultViewModel].
@@ -53,19 +50,26 @@ fun YtmVaultApp(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val playerState by viewModel.playerState.collectAsStateWithLifecycle()
-    val actions = remember(viewModel) { buildShellActions(viewModel) }
+    val themeScope = rememberCoroutineScope()
+    val themeController = remember(themeScope) { VaultThemeController(scope = themeScope) }
+    val themePreferences by themeController.state.collectAsStateWithLifecycle()
+    val actions = remember(viewModel, themeController) { buildShellActions(viewModel, themeController) }
 
-    VaultTheme {
+    VaultTheme(preferences = themePreferences) {
         VaultShellScreen(
             uiState = uiState,
             playerState = playerState,
             actions = actions,
+            themePreferences = themePreferences,
             modifier = modifier,
         )
     }
 }
 
-private fun buildShellActions(viewModel: VaultViewModel): VaultShellActions =
+private fun buildShellActions(
+    viewModel: VaultViewModel,
+    themeController: VaultThemeController,
+): VaultShellActions =
     VaultShellActions(
         onSelectDestination = viewModel::selectDestination,
         onSetFullPlayerOpen = viewModel::setFullPlayerOpen,
@@ -100,6 +104,7 @@ private fun buildShellActions(viewModel: VaultViewModel): VaultShellActions =
                 onHealAllUnavailable = viewModel::healAllUnavailable,
                 onBindManualReplacement = viewModel::bindManualReplacement,
                 onRemoveTrackFromPlaylist = viewModel::removeTrackFromPlaylist,
+                onQueueMissingForPlaylist = viewModel::queueMissingForPlaylist,
             ),
         queue =
             QueueScreenActions(
@@ -114,6 +119,14 @@ private fun buildShellActions(viewModel: VaultViewModel): VaultShellActions =
                 onSyncFromPeer = viewModel::syncFromPeer,
             ),
         settings = buildSettingsActions(viewModel),
+        theme =
+            VaultThemeActions(
+                onSetScheme = themeController::setScheme,
+                onSetPalette = themeController::setPalette,
+                onSetAccent = themeController::setAccent,
+                onSetSolidSurfaces = themeController::setSolidSurfaces,
+                onSetHighContrast = themeController::setHighContrast,
+            ),
     )
 
 private fun buildSettingsActions(viewModel: VaultViewModel): SettingsScreenActions =
@@ -130,176 +143,118 @@ private fun buildSettingsActions(viewModel: VaultViewModel): SettingsScreenActio
         onHealAllUnavailable = viewModel::healAllUnavailable,
     )
 
+@Suppress("LongMethod")
 @Composable
 internal fun VaultShellScreen(
     uiState: VaultUiState,
     playerState: PlayerUiState,
     actions: VaultShellActions,
     modifier: Modifier = Modifier,
+    themePreferences: VaultThemePreferences = VaultThemePreferences(),
 ) {
-    if (uiState.isFullPlayerOpen) {
-        FullPlayerSheet(
-            playerState = playerState,
-            actions = actions.fullPlayer,
-            modifier = modifier,
-        )
-        return
-    }
-    VaultResponsiveScaffold(
-        uiState = uiState,
-        playerState = playerState,
-        actions = actions,
-        modifier = modifier,
-    )
-}
+    BoxWithConstraints(
+        modifier =
+            modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
+    ) {
+        val isExpanded = maxWidth >= CompactWidthThreshold
+        val hostContent: @Composable (Dp) -> Unit = { bottomPadding ->
+            VaultDestinationHost(
+                uiState = uiState,
+                playerState = playerState,
+                themePreferences = themePreferences,
+                isExpandedLayout = isExpanded,
+                bottomPadding = bottomPadding,
+                actions = actions,
+            )
+        }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun VaultResponsiveScaffold(
-    uiState: VaultUiState,
-    playerState: PlayerUiState,
-    actions: VaultShellActions,
-    modifier: Modifier = Modifier,
-) {
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val isWideViewport = maxWidth >= COMPACT_WIDTH_THRESHOLD
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            topBar = {
-                TopAppBar(
-                    title = {
-                        Text(
-                            text = "ytm-vault · ${uiState.selectedDestination.label}",
-                            style = MaterialTheme.typography.titleLarge,
-                        )
-                    },
-                )
-            },
-            bottomBar = {
-                if (!isWideViewport) {
-                    VaultCompactBottomBar(
-                        selectedDestination = uiState.selectedDestination,
-                        playerState = playerState,
-                        actions = actions,
-                    )
-                }
-            },
-        ) { innerPadding ->
-            VaultBodyLayout(
-                isWideViewport = isWideViewport,
+        if (isExpanded) {
+            ExpandedVaultLayout(
                 uiState = uiState,
                 playerState = playerState,
                 actions = actions,
-                modifier = Modifier.fillMaxSize().padding(innerPadding),
+                onExpandPlayer = { actions.onSetFullPlayerOpen(true) },
+                content = hostContent,
+            )
+        } else {
+            CompactVaultLayout(
+                uiState = uiState,
+                playerState = playerState,
+                actions = actions,
+                onExpandPlayer = { actions.onSetFullPlayerOpen(true) },
+                content = hostContent,
+            )
+        }
+
+        AnimatedVisibility(
+            visible = uiState.isFullPlayerOpen,
+            enter = fullPlayerEnterTransition(),
+            exit = fullPlayerExitTransition(),
+        ) {
+            FullPlayerSheet(
+                playerState = playerState,
+                actions = actions.fullPlayer,
             )
         }
     }
 }
 
 @Composable
-private fun VaultCompactBottomBar(
-    selectedDestination: VaultDestination,
-    playerState: PlayerUiState,
-    actions: VaultShellActions,
-) {
-    Column {
-        MiniPlayerBar(
-            playerState = playerState,
-            onOpenFullPlayer = { actions.onSetFullPlayerOpen(true) },
-            onTogglePlayPause = actions.fullPlayer.onTogglePlayPause,
-            onSkipNext = actions.fullPlayer.onSkipNext,
-        )
-        VaultBottomBar(
-            selectedDestination = selectedDestination,
-            onSelectDestination = actions.onSelectDestination,
-        )
-    }
-}
-
-@Composable
-private fun VaultBodyLayout(
-    isWideViewport: Boolean,
+private fun VaultDestinationHost(
     uiState: VaultUiState,
     playerState: PlayerUiState,
-    actions: VaultShellActions,
-    modifier: Modifier = Modifier,
-) {
-    Row(modifier = modifier) {
-        if (isWideViewport) {
-            VaultNavigationRail(
-                selectedDestination = uiState.selectedDestination,
-                onSelectDestination = actions.onSelectDestination,
-            )
-        }
-        Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
-            Box(modifier = Modifier.weight(1f)) {
-                VaultDestinationContent(uiState = uiState, actions = actions)
-            }
-            if (isWideViewport) {
-                MiniPlayerBar(
-                    playerState = playerState,
-                    onOpenFullPlayer = { actions.onSetFullPlayerOpen(true) },
-                    onTogglePlayPause = actions.fullPlayer.onTogglePlayPause,
-                    onSkipNext = actions.fullPlayer.onSkipNext,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun VaultDestinationContent(
-    uiState: VaultUiState,
+    themePreferences: VaultThemePreferences,
+    isExpandedLayout: Boolean,
+    bottomPadding: Dp,
     actions: VaultShellActions,
 ) {
     when (uiState.selectedDestination) {
-        VaultDestination.VAULT -> VaultScreen(uiState = uiState, actions = actions.vault)
+        VaultDestination.VAULT ->
+            VaultScreen(
+                uiState = uiState,
+                activeVideoId = playerState.currentItem?.videoId,
+                isExpandedLayout = isExpandedLayout,
+                bottomPadding = bottomPadding,
+                actions = actions.vault,
+            )
         VaultDestination.EXPLORE ->
             ExploreScreen(
                 uiState = uiState,
-                onQueryChange = actions.onUpdateExploreQuery,
+                bottomPadding = bottomPadding,
+                onUpdateQuery = actions.onUpdateExploreQuery,
                 onSearch = actions.onSearchExplore,
                 onPlayRemoteTrack = actions.onPlayRemoteTrack,
+                activePlayingVideoId = playerState.currentItem?.videoId,
+                isExpandedLayout = isExpandedLayout,
             )
-        VaultDestination.QUEUE -> QueueScreen(uiState = uiState, actions = actions.queue)
+        VaultDestination.QUEUE ->
+            QueueScreen(
+                uiState = uiState,
+                isExpandedLayout = isExpandedLayout,
+                bottomPadding = bottomPadding,
+                actions = actions.queue,
+            )
         VaultDestination.INSIGHTS ->
-            InsightsScreen(uiState = uiState, onSelectPeriod = actions.onSelectInsightsPeriod)
-        VaultDestination.SETTINGS -> SettingsScreen(uiState = uiState, actions = actions.settings)
-    }
-}
-
-@Composable
-private fun VaultBottomBar(
-    selectedDestination: VaultDestination,
-    onSelectDestination: (VaultDestination) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    NavigationBar(modifier = modifier) {
-        VaultDestination.entries.forEach { destination ->
-            NavigationBarItem(
-                selected = selectedDestination == destination,
-                onClick = { onSelectDestination(destination) },
-                icon = { Text(text = destination.shortBadge, style = MaterialTheme.typography.labelLarge) },
-                label = { Text(text = destination.label, style = MaterialTheme.typography.labelMedium) },
+            InsightsScreen(
+                uiState = uiState,
+                bottomPadding = bottomPadding,
+                onSelectPeriod = actions.onSelectInsightsPeriod,
+                isExpandedLayout = isExpandedLayout,
             )
-        }
-    }
-}
-
-@Composable
-private fun VaultNavigationRail(
-    selectedDestination: VaultDestination,
-    onSelectDestination: (VaultDestination) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    NavigationRail(modifier = modifier) {
-        VaultDestination.entries.forEach { destination ->
-            NavigationRailItem(
-                selected = selectedDestination == destination,
-                onClick = { onSelectDestination(destination) },
-                icon = { Text(text = destination.shortBadge, style = MaterialTheme.typography.labelLarge) },
-                label = { Text(text = destination.label, style = MaterialTheme.typography.labelMedium) },
+        VaultDestination.SETTINGS ->
+            SettingsScreen(
+                uiState = uiState,
+                themePreferences = themePreferences,
+                isExpandedLayout = isExpandedLayout,
+                bottomPadding = bottomPadding,
+                actions = actions.settings,
+                onSetScheme = actions.theme.onSetScheme,
+                onSetPalette = actions.theme.onSetPalette,
+                onSetAccent = actions.theme.onSetAccent,
+                onSetSolidSurfaces = actions.theme.onSetSolidSurfaces,
+                onSetHighContrast = actions.theme.onSetHighContrast,
             )
-        }
     }
 }

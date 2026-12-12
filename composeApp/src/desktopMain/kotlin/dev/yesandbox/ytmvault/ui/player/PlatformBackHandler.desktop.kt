@@ -1,0 +1,9 @@
+package dev.yesandbox.ytmvault.ui.player
+
+import androidx.compose.runtime.Composable
+
+@Composable
+actual fun PlatformBackHandler(
+    enabled: Boolean,
+    onBack: () -> Unit,
+) = Unit

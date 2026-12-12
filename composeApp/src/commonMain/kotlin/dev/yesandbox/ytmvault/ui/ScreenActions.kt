@@ -5,6 +5,9 @@ import dev.yesandbox.ytmvault.auth.YouTubeLoginResult
 import dev.yesandbox.ytmvault.domain.Playlist
 import dev.yesandbox.ytmvault.domain.RemoteTrack
 import dev.yesandbox.ytmvault.domain.Track
+import dev.yesandbox.ytmvault.theme.VaultBrandAccent
+import dev.yesandbox.ytmvault.theme.VaultColorSchemeMode
+import dev.yesandbox.ytmvault.theme.VaultPalette
 
 /**
  * Supported portable vault export/import formats.
@@ -34,6 +37,16 @@ data class VaultShellActions(
     val vault: VaultScreenActions,
     val queue: QueueScreenActions,
     val settings: SettingsScreenActions = SettingsScreenActions(),
+    val theme: VaultThemeActions = VaultThemeActions(),
+)
+
+@Immutable
+data class VaultThemeActions(
+    val onSetScheme: (VaultColorSchemeMode) -> Unit = {},
+    val onSetPalette: (VaultPalette) -> Unit = {},
+    val onSetAccent: (VaultBrandAccent) -> Unit = {},
+    val onSetSolidSurfaces: (Boolean) -> Unit = {},
+    val onSetHighContrast: (Boolean) -> Unit = {},
 )
 
 /**
@@ -67,6 +80,8 @@ data class VaultScreenActions(
     val onHealAllUnavailable: () -> Unit = {},
     val onBindManualReplacement: (String, String) -> Unit = { _, _ -> },
     val onRemoveTrackFromPlaylist: (String, String) -> Unit = { _, _ -> },
+    val onQueueMissingForPlaylist: (String) -> Unit = {},
+    val onTogglePlaylistSyncMode: (String) -> Unit = {},
 )
 
 /**

@@ -1,340 +1,289 @@
 package dev.yesandbox.ytmvault.ui.player
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.IconButton
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import dev.yesandbox.ytmvault.player.PlaybackStatus
 import dev.yesandbox.ytmvault.player.PlayerQueueItem
 import dev.yesandbox.ytmvault.player.PlayerUiState
-import dev.yesandbox.ytmvault.player.RepeatMode
-import dev.yesandbox.ytmvault.theme.vaultSemanticColors
+import dev.yesandbox.ytmvault.theme.LocalVaultThemeChromeConfig
+import dev.yesandbox.ytmvault.theme.VaultMotion
 import dev.yesandbox.ytmvault.ui.FullPlayerActions
-import dev.yesandbox.ytmvault.ui.components.PauseIcon
-import dev.yesandbox.ytmvault.ui.components.PlayIcon
-import dev.yesandbox.ytmvault.ui.components.SkipNextIcon
-import dev.yesandbox.ytmvault.ui.components.SkipPreviousIcon
-import dev.yesandbox.ytmvault.ui.components.TrackArtworkThumb
-import dev.yesandbox.ytmvault.ui.components.VaultStatusBadge
-import dev.yesandbox.ytmvault.ui.components.formatDurationMs
+import dev.yesandbox.ytmvault.ui.components.VaultIcon
+import dev.yesandbox.ytmvault.ui.components.VaultIconGlyph
+import dev.yesandbox.ytmvault.ui.components.VaultSecondaryButton
+import org.jetbrains.compose.resources.stringResource
+import ytm_vault.composeapp.generated.resources.Res
+import ytm_vault.composeapp.generated.resources.player_backend_unavailable
+import ytm_vault.composeapp.generated.resources.player_up_next_header
 
-/**
- * Thumb-first Full Player overlay with artwork, scrubbable progress, transport controls,
- * and Up Next queue.
- */
+private val CompactWidthThreshold = 720.dp
+
+fun fullPlayerEnterTransition(reducedMotion: Boolean = false): EnterTransition =
+    if (reducedMotion) {
+        fadeIn(tween(VaultMotion.DURATION_FAST))
+    } else {
+        slideInVertically(
+            initialOffsetY = { it / 5 },
+            animationSpec = tween(VaultMotion.DURATION_SLOW, easing = VaultMotion.TablynEaseDrawer),
+        ) + fadeIn(tween(VaultMotion.DURATION_BASE, easing = VaultMotion.TablynEaseDrawer))
+    }
+
+fun fullPlayerExitTransition(reducedMotion: Boolean = false): ExitTransition =
+    if (reducedMotion) {
+        fadeOut(tween(VaultMotion.DURATION_QUICK))
+    } else {
+        slideOutVertically(
+            targetOffsetY = { it / 5 },
+            animationSpec = tween(VaultMotion.DURATION_SLOW, easing = VaultMotion.TablynEaseDrawer),
+        ) + fadeOut(tween(VaultMotion.DURATION_BASE, easing = VaultMotion.TablynEaseDrawer))
+    }
+
+@Suppress("LongMethod")
 @Composable
 fun FullPlayerSheet(
     playerState: PlayerUiState,
     actions: FullPlayerActions,
     modifier: Modifier = Modifier,
+    onClose: () -> Unit = actions.onClose,
+    errorMessage: String? = playerState.errorMessage,
+    isBackendAvailable: Boolean = playerState.isBackendAvailable,
+    reducedMotion: Boolean = false,
 ) {
-    val active = playerState.currentItem
+    PlatformBackHandler(onBack = onClose)
+    val chrome = LocalVaultThemeChromeConfig.current
+    val resolvedError =
+        errorMessage ?: if (!isBackendAvailable) {
+            stringResource(Res.string.player_backend_unavailable)
+        } else {
+            null
+        }
+    val backdropBrush =
+        if (chrome.useFrostedChrome) {
+            Brush.verticalGradient(
+                colorStops =
+                    arrayOf(
+                        0.0f to MaterialTheme.colorScheme.primary.copy(alpha = if (chrome.isDark) 0.13f else 0.08f),
+                        0.42f to Color.Transparent,
+                    ),
+            )
+        } else {
+            null
+        }
+
     Surface(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().testTag("full_player_sheet"),
         color = MaterialTheme.colorScheme.background,
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            FullPlayerHeader(active = active, onClose = actions.onClose)
-            if (active == null) {
-                Text(text = "Nothing playing", style = MaterialTheme.typography.titleLarge)
-                return@Surface
+        val contentModifier =
+            if (backdropBrush != null) {
+                Modifier
+                    .fillMaxSize()
+                    .background(backdropBrush)
+                    .safeDrawingPadding()
+            } else {
+                Modifier
+                    .fillMaxSize()
+                    .safeDrawingPadding()
             }
-            FullPlayerArtwork(active = active)
-            if (playerState.errorMessage != null) {
-                FullPlayerErrorBanner(message = playerState.errorMessage)
+        BoxWithConstraints(modifier = contentModifier) {
+            val active = playerState.currentItem
+            when {
+                active == null -> FullPlayerEmptyState(onClose = onClose, reducedMotion = reducedMotion)
+                maxWidth >= CompactWidthThreshold ->
+                    ExpandedFullPlayerLayout(
+                        active = active,
+                        playerState = playerState,
+                        actions = actions,
+                        resolvedError = resolvedError,
+                        artworkSize = (maxHeight * 0.40f).coerceIn(220.dp, 280.dp),
+                        onClose = onClose,
+                        reducedMotion = reducedMotion,
+                    )
+                else ->
+                    CompactFullPlayerLayout(
+                        active = active,
+                        playerState = playerState,
+                        actions = actions,
+                        resolvedError = resolvedError,
+                        viewportHeight = maxHeight,
+                        onClose = onClose,
+                        reducedMotion = reducedMotion,
+                    )
             }
-            PlayerScrubber(
-                positionMs = playerState.positionMs,
-                durationMs = playerState.durationMs,
-                onSeekTo = actions.onSeekTo,
-            )
-            PlayerTransportRow(playerState = playerState, actions = actions)
-            Text(
-                text = "Up Next (${playerState.queue.size})",
-                style = MaterialTheme.typography.titleMedium,
-            )
-            UpNextQueueList(
-                playerState = playerState,
-                onSelectQueueIndex = actions.onSelectQueueIndex,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-            )
         }
     }
 }
 
+@Suppress("LongMethod")
 @Composable
-private fun FullPlayerHeader(
-    active: PlayerQueueItem?,
-    onClose: () -> Unit,
-) {
-    val semantic = vaultSemanticColors()
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        TextButton(
-            onClick = onClose,
-            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-        ) {
-            Text("Close")
-        }
-        if (active != null) {
-            VaultStatusBadge(
-                label = if (active.isVaulted) "OFFLINE VAULT" else "STREAM",
-                containerColor =
-                    if (active.isVaulted) {
-                        semantic.vaultedContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHigh
-                    },
-                contentColor =
-                    if (active.isVaulted) {
-                        semantic.vaulted
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-            )
-        }
-    }
-}
-
-@Composable
-private fun FullPlayerArtwork(active: PlayerQueueItem) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        TrackArtworkThumb(
-            localCoverPath = active.localCoverPath,
-            thumbnailUrl = active.thumbnailUrl,
-            title = active.title,
-            sizeDp = 196,
-        )
-        Text(
-            text = active.title,
-            style = MaterialTheme.typography.headlineMedium,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text =
-                listOfNotNull(active.artist, active.album)
-                    .filter { it.isNotBlank() }
-                    .joinToString(" · "),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@Composable
-private fun FullPlayerErrorBanner(message: String) {
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.errorContainer,
-    ) {
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.error,
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
-        )
-    }
-}
-
-@Composable
-private fun UpNextQueueList(
-    playerState: PlayerUiState,
-    onSelectQueueIndex: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    LazyColumn(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        itemsIndexed(
-            items = playerState.queue,
-            key = { index, item -> "${index}_${item.videoId}" },
-        ) { index, item ->
-            UpNextQueueRow(
-                index = index,
-                item = item,
-                isCurrent = index == playerState.currentIndex,
-                onClick = { onSelectQueueIndex(index) },
-            )
-        }
-    }
-}
-
-@Composable
-private fun UpNextQueueRow(
-    index: Int,
-    item: PlayerQueueItem,
-    isCurrent: Boolean,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .background(
-                    if (isCurrent) {
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerLow
-                    },
-                ).clickable(onClick = onClick)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = item.title,
-                style = MaterialTheme.typography.bodyLarge,
-                color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = item.artist,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Spacer(modifier = Modifier.size(8.dp))
-        Text(
-            text = if (isCurrent) "PLAYING" else "#${index + 1}",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
-@Composable
-private fun PlayerScrubber(
-    positionMs: Long,
-    durationMs: Long,
-    onSeekTo: (Long) -> Unit,
-) {
-    val maxDuration = durationMs.coerceAtLeast(1L)
-    val fraction = (positionMs.toFloat() / maxDuration.toFloat()).coerceIn(0f, 1f)
-
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Slider(
-            value = fraction,
-            onValueChange = { newFraction ->
-                onSeekTo((newFraction * maxDuration).toLong())
-            },
-            enabled = durationMs > 0L,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = formatDurationMs(positionMs),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = formatDurationMs(durationMs),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-@Composable
-private fun PlayerTransportRow(
+private fun CompactFullPlayerLayout(
+    active: PlayerQueueItem,
     playerState: PlayerUiState,
     actions: FullPlayerActions,
+    resolvedError: String?,
+    viewportHeight: Dp,
+    onClose: () -> Unit,
+    reducedMotion: Boolean,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically,
+    val isShortViewport = viewportHeight < 680.dp
+    var queueExpanded by rememberSaveable { mutableStateOf(false) }
+    val artworkSize =
+        when {
+            isShortViewport -> (viewportHeight * 0.26f).coerceIn(148.dp, 220.dp)
+            playerState.queue.isEmpty() -> (viewportHeight * 0.34f).coerceIn(220.dp, 280.dp)
+            else -> (viewportHeight * 0.27f).coerceIn(220.dp, 260.dp)
+        }
+
+    Column(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        FilledTonalButton(
-            onClick = actions.onToggleShuffle,
-            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-        ) {
-            Text(if (playerState.shuffleEnabled) "Shuffle On" else "Shuffle")
-        }
-        IconButton(
-            onClick = actions.onSkipPrevious,
-            enabled = playerState.hasPrevious,
-            modifier = Modifier.defaultMinSize(minWidth = 52.dp, minHeight = 52.dp),
-        ) {
-            SkipPreviousIcon(size = 28.dp)
-        }
-        Button(
-            onClick = actions.onTogglePlayPause,
-            shape = CircleShape,
-            modifier = Modifier.size(64.dp),
-        ) {
-            if (playerState.status == PlaybackStatus.PLAYING ||
-                playerState.status == PlaybackStatus.BUFFERING
-            ) {
-                PauseIcon(tint = MaterialTheme.colorScheme.onPrimary, size = 26.dp)
-            } else {
-                PlayIcon(tint = MaterialTheme.colorScheme.onPrimary, size = 26.dp)
+        FullPlayerHeader(
+            active = active,
+            onClose = onClose,
+            reducedMotion = reducedMotion,
+            trailingAction =
+                if (playerState.queue.isNotEmpty() && (isShortViewport || queueExpanded)) {
+                    {
+                        QueueToggleChip(
+                            queueSize = playerState.queue.size,
+                            expanded = queueExpanded,
+                            onToggle = { queueExpanded = !queueExpanded },
+                        )
+                    }
+                } else {
+                    null
+                },
+        )
+        if (queueExpanded) {
+            Spacer(modifier = Modifier.height(10.dp))
+            UpNextQueuePanel(
+                playerState = playerState,
+                onSelectQueueIndex = { idx ->
+                    actions.onSelectQueueIndex(idx)
+                    queueExpanded = false
+                },
+                reducedMotion = reducedMotion,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            PlayerTransportBar(playerState = playerState, actions = actions, reducedMotion = reducedMotion)
+        } else {
+            Spacer(modifier = Modifier.height(8.dp))
+            PlayerStageContent(
+                active = active,
+                playerState = playerState,
+                actions = actions,
+                resolvedError = resolvedError,
+                artworkSize = artworkSize,
+                reducedMotion = reducedMotion,
+                modifier = Modifier.widthIn(max = 520.dp),
+            )
+            if (playerState.queue.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(14.dp))
+                if (isShortViewport) {
+                    VaultSecondaryButton(
+                        onClick = { queueExpanded = true },
+                        modifier = Modifier.fillMaxWidth().testTag("player_expand_queue_button"),
+                    ) {
+                        VaultIcon(glyph = VaultIconGlyph.QUEUE, size = 18.dp)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(Res.string.player_up_next_header, playerState.queue.size))
+                    }
+                } else {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Spacer(modifier = Modifier.height(10.dp))
+                    UpNextQueuePanel(
+                        playerState = playerState,
+                        onSelectQueueIndex = actions.onSelectQueueIndex,
+                        reducedMotion = reducedMotion,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
         }
-        IconButton(
-            onClick = actions.onSkipNext,
-            enabled = playerState.hasNext,
-            modifier = Modifier.defaultMinSize(minWidth = 52.dp, minHeight = 52.dp),
+    }
+}
+
+@Composable
+private fun ExpandedFullPlayerLayout(
+    active: PlayerQueueItem,
+    playerState: PlayerUiState,
+    actions: FullPlayerActions,
+    resolvedError: String?,
+    artworkSize: Dp,
+    onClose: () -> Unit,
+    reducedMotion: Boolean,
+) {
+    val chrome = LocalVaultThemeChromeConfig.current
+    val dividerColor =
+        if (chrome.highContrast) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.outlineVariant
+    Row(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier.weight(0.55f).fillMaxHeight().padding(horizontal = 28.dp, vertical = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            SkipNextIcon(size = 28.dp)
+            FullPlayerHeader(active = active, onClose = onClose, reducedMotion = reducedMotion)
+            Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                PlayerStageContent(
+                    active = active,
+                    playerState = playerState,
+                    actions = actions,
+                    resolvedError = resolvedError,
+                    artworkSize = artworkSize,
+                    reducedMotion = reducedMotion,
+                    modifier = Modifier.widthIn(max = 460.dp),
+                )
+            }
         }
-        FilledTonalButton(
-            onClick = actions.onCycleRepeat,
-            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+        Box(modifier = Modifier.fillMaxHeight().width(chrome.borderWidth).background(dividerColor))
+        Box(
+            modifier =
+                Modifier
+                    .weight(0.45f)
+                    .fillMaxHeight()
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .padding(horizontal = 20.dp, vertical = 20.dp),
         ) {
-            Text(
-                when (playerState.repeatMode) {
-                    RepeatMode.OFF -> "Repeat Off"
-                    RepeatMode.ALL -> "Repeat All"
-                    RepeatMode.ONE -> "Repeat 1"
-                },
+            UpNextQueuePanel(
+                playerState = playerState,
+                onSelectQueueIndex = actions.onSelectQueueIndex,
+                reducedMotion = reducedMotion,
+                modifier = Modifier.fillMaxSize(),
             )
         }
     }

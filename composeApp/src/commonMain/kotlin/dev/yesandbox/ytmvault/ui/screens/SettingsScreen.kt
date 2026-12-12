@@ -1,289 +1,236 @@
 package dev.yesandbox.ytmvault.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.yesandbox.ytmvault.auth.YouTubeLoginDialog
+import dev.yesandbox.ytmvault.theme.VaultBrandAccent
+import dev.yesandbox.ytmvault.theme.VaultColorSchemeMode
+import dev.yesandbox.ytmvault.theme.VaultPalette
+import dev.yesandbox.ytmvault.theme.VaultThemePreferences
 import dev.yesandbox.ytmvault.ui.SettingsScreenActions
-import dev.yesandbox.ytmvault.ui.VaultExportFormat
 import dev.yesandbox.ytmvault.ui.VaultUiState
+import dev.yesandbox.ytmvault.ui.components.VaultBadgeTone
+import dev.yesandbox.ytmvault.ui.components.VaultCard
+import dev.yesandbox.ytmvault.ui.components.VaultIcon
+import dev.yesandbox.ytmvault.ui.components.VaultIconGlyph
+import dev.yesandbox.ytmvault.ui.components.VaultPrimaryButton
+import dev.yesandbox.ytmvault.ui.components.VaultStatusBadge
+import org.jetbrains.compose.resources.stringResource
+import ytm_vault.composeapp.generated.resources.Res
+import ytm_vault.composeapp.generated.resources.settings_maintenance_body
+import ytm_vault.composeapp.generated.resources.settings_maintenance_healing
+import ytm_vault.composeapp.generated.resources.settings_maintenance_pending_count
+import ytm_vault.composeapp.generated.resources.settings_maintenance_run_heal
+import ytm_vault.composeapp.generated.resources.settings_maintenance_title
 
-/**
- * Accounts (YouTube Music & Last.fm), Portability, and Vault Maintenance settings.
- */
+private val SettingsExpandedThreshold = 720.dp
+private val SettingsMaxGridWidth = 1120.dp
+
+@Suppress("LongMethod", "LongParameterList")
 @Composable
 fun SettingsScreen(
     uiState: VaultUiState,
+    themePreferences: VaultThemePreferences,
+    isExpandedLayout: Boolean,
+    bottomPadding: Dp,
     actions: SettingsScreenActions,
+    onSetScheme: (VaultColorSchemeMode) -> Unit,
+    onSetPalette: (VaultPalette) -> Unit,
+    onSetAccent: (VaultBrandAccent) -> Unit,
+    onSetSolidSurfaces: (Boolean) -> Unit,
+    onSetHighContrast: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var showYouTubeLogin by rememberSaveable { mutableStateOf(false) }
+    var showPaletteBrowser by rememberSaveable { mutableStateOf(false) }
+    var showYouTubeLoginDialog by rememberSaveable { mutableStateOf(false) }
+    var portabilityMode by rememberSaveable { mutableStateOf<PortabilitySheetMode?>(null) }
 
-    if (showYouTubeLogin) {
-        YouTubeLoginDialog(
-            onResult = { result ->
-                showYouTubeLogin = false
-                actions.onYouTubeLoginResult(result)
-            },
+    val appearanceCard: @Composable () -> Unit = {
+        AppearanceSettingsCard(
+            preferences = themePreferences,
+            onSetScheme = onSetScheme,
+            onSetPalette = onSetPalette,
+            onSetAccent = onSetAccent,
+            onSetSolidSurfaces = onSetSolidSurfaces,
+            onSetHighContrast = onSetHighContrast,
+            onOpenPaletteBrowser = { showPaletteBrowser = true },
+        )
+    }
+    val maintenanceCard: @Composable () -> Unit = {
+        VaultMaintenanceCard(
+            unavailableCount = uiState.unavailableTracks.size,
+            isHealing = uiState.isHealingTracks,
+            onHealAllUnavailable = actions.onHealAllUnavailable,
+        )
+    }
+    val ytCard: @Composable () -> Unit = {
+        YouTubeAccountSettingsCard(
+            uiState = uiState,
+            onOpenLoginDialog = { showYouTubeLoginDialog = true },
+            onLogout = actions.onYouTubeLogout,
+        )
+    }
+    val lastFmCard: @Composable () -> Unit = { LastFmAccountSettingsCard(uiState = uiState, actions = actions) }
+    val portabilityCard: @Composable () -> Unit = {
+        PortabilitySummaryCard(
+            uiState = uiState,
+            onOpenExportSheet = { portabilityMode = PortabilitySheetMode.EXPORT },
+            onOpenImportSheet = { portabilityMode = PortabilitySheetMode.IMPORT },
         )
     }
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item(key = "ytm_account") {
-            YouTubeAccountCard(
-                uiState = uiState,
-                onConnectClick = { showYouTubeLogin = true },
-                onLogoutClick = actions.onYouTubeLogout,
-            )
-        }
-        item(key = "lastfm_account") {
-            LastFmAccountCard(uiState = uiState, actions = actions)
-        }
-        item(key = "portability") {
-            PortabilityCard(uiState = uiState, actions = actions)
-        }
-        item(key = "maintenance") {
-            MaintenanceCard(uiState = uiState, actions = actions)
-        }
-    }
-}
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val isExpanded = isExpandedLayout || maxWidth >= SettingsExpandedThreshold
+        val padding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomPadding)
 
-@Composable
-private fun YouTubeAccountCard(
-    uiState: VaultUiState,
-    onConnectClick: () -> Unit,
-    onLogoutClick: () -> Unit,
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-    ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(text = "YouTube Music Session", style = MaterialTheme.typography.titleMedium)
-            Text(
-                text =
-                    if (uiState.isYouTubeAuthenticated) {
-                        "Authenticated (AuthUser: ${uiState.youTubeAuthUser ?: "0"})"
-                    } else {
-                        "Not connected (public playlists only)"
-                    },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onConnectClick) {
-                    Text(text = if (uiState.isYouTubeAuthenticated) "Reconnect" else "Connect YTM")
-                }
-                if (uiState.isYouTubeAuthenticated) {
-                    TextButton(onClick = onLogoutClick) { Text(text = "Sign out") }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun LastFmAccountCard(
-    uiState: VaultUiState,
-    actions: SettingsScreenActions,
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-    ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(text = "Last.fm Scrobbler & History", style = MaterialTheme.typography.titleMedium)
-            Text(
-                text = if (uiState.isLastFmConnected) "Connected as ${uiState.lastFmUsername}" else "Not connected",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            uiState.lastFmStatusMessage?.let { msg ->
-                Text(text = msg, style = MaterialTheme.typography.bodySmall)
-            }
-            if (!uiState.isLastFmConnected) {
-                LastFmConnectForm(uiState = uiState, actions = actions)
-            } else {
-                LastFmConnectedActions(uiState = uiState, actions = actions)
-            }
-        }
-    }
-}
-
-@Composable
-private fun LastFmConnectForm(
-    uiState: VaultUiState,
-    actions: SettingsScreenActions,
-) {
-    var apiKey by rememberSaveable { mutableStateOf("") }
-    var apiSecret by rememberSaveable { mutableStateOf("") }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(
-            value = apiKey,
-            onValueChange = { apiKey = it },
-            label = { Text("API Key") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(
-            value = apiSecret,
-            onValueChange = { apiSecret = it },
-            label = { Text("API Secret") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
-                onClick = { actions.onBeginLastFmAuth(apiKey, apiSecret) },
-                enabled = !uiState.isLastFmBusy,
-            ) {
-                Text("Get Auth URL")
-            }
-            if (uiState.pendingLastFmAuthToken != null) {
-                FilledTonalButton(
-                    onClick = { actions.onCompleteLastFmAuth(apiKey, apiSecret, "") },
-                    enabled = !uiState.isLastFmBusy,
+        if (isExpanded) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                LazyColumn(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = SettingsMaxGridWidth)
+                            .testTag("settings_expanded_grid"),
+                    contentPadding = padding,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Text("Complete Auth")
-                }
-            }
-        }
-        uiState.lastFmAuthApprovalUrl?.let { url ->
-            Text(text = "Approve: $url", style = MaterialTheme.typography.bodySmall)
-        }
-    }
-}
-
-@Composable
-private fun LastFmConnectedActions(
-    uiState: VaultUiState,
-    actions: SettingsScreenActions,
-) {
-    var importUser by rememberSaveable { mutableStateOf("") }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(
-            value = importUser,
-            onValueChange = { importUser = it },
-            label = { Text("Import username (optional)") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
-                onClick = { actions.onFlushLastFmScrobbles() },
-                enabled = !uiState.isLastFmBusy,
-            ) {
-                Text("Flush Scrobbles")
-            }
-            FilledTonalButton(
-                onClick = {
-                    actions.onImportLastFmHistory(
-                        importUser.ifBlank { null },
-                        null,
-                        5,
-                    )
-                },
-                enabled = !uiState.isLastFmBusy,
-            ) {
-                Text("Import History")
-            }
-            TextButton(onClick = actions.onDisconnectLastFm) { Text("Disconnect") }
-        }
-    }
-}
-
-@Composable
-private fun PortabilityCard(
-    uiState: VaultUiState,
-    actions: SettingsScreenActions,
-) {
-    var pathInput by rememberSaveable { mutableStateOf("") }
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-    ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(text = "Portability (Export / Import)", style = MaterialTheme.typography.titleMedium)
-            uiState.portabilityStatusMessage?.let { msg ->
-                Text(text = msg, style = MaterialTheme.typography.bodySmall)
-            }
-            OutlinedTextField(
-                value = pathInput,
-                onValueChange = { pathInput = it },
-                label = { Text("File path (.ytvault.json / .zip / .m3u8 / .csv)") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            val firstPlaylistId = uiState.playlists.firstOrNull()?.id
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = {
-                        if (firstPlaylistId != null) {
-                            actions.onExportPlaylist(firstPlaylistId, VaultExportFormat.JSON, pathInput)
+                    item(key = "settings_two_column_grid", contentType = "settings_grid") {
+                        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp), Alignment.Top) {
+                            Column(Modifier.weight(1f), Arrangement.spacedBy(12.dp)) {
+                                appearanceCard()
+                                maintenanceCard()
+                            }
+                            Column(Modifier.weight(1f), Arrangement.spacedBy(12.dp)) {
+                                ytCard()
+                                lastFmCard()
+                                portabilityCard()
+                            }
                         }
-                    },
-                    enabled = !uiState.isPortabilityBusy && firstPlaylistId != null && pathInput.isNotBlank(),
-                ) {
-                    Text("Export JSON")
-                }
-                FilledTonalButton(
-                    onClick = { actions.onImportPlaylist(VaultExportFormat.JSON, pathInput) },
-                    enabled = !uiState.isPortabilityBusy && pathInput.isNotBlank(),
-                ) {
-                    Text("Import JSON")
+                    }
                 }
             }
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().testTag("settings_compact_list"),
+                contentPadding = padding,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item(key = "appearance_card", contentType = "appearance") { appearanceCard() }
+                item(key = "yt_account_card", contentType = "yt_account") { ytCard() }
+                item(key = "lastfm_account_card", contentType = "lastfm_account") { lastFmCard() }
+                item(key = "portability_card", contentType = "portability") { portabilityCard() }
+                item(key = "maintenance_card", contentType = "maintenance") { maintenanceCard() }
+            }
+        }
+
+        if (showPaletteBrowser) {
+            PaletteBrowserSheet(
+                selectedPalette = themePreferences.palette,
+                accent = themePreferences.accent,
+                isExpandedLayout = isExpanded,
+                onSelectPalette = onSetPalette,
+                onDismiss = { showPaletteBrowser = false },
+            )
+        }
+        if (showYouTubeLoginDialog) {
+            YouTubeLoginDialog(
+                onResult = { result ->
+                    showYouTubeLoginDialog = false
+                    actions.onYouTubeLoginResult(result)
+                },
+            )
+        }
+        portabilityMode?.let { activeMode ->
+            PortabilityModalSheet(
+                mode = activeMode,
+                playlists = uiState.playlists,
+                isExpandedLayout = isExpanded,
+                isBusy = uiState.isPortabilityBusy,
+                onConfirmExport = actions.onExportPlaylist,
+                onConfirmImport = actions.onImportPlaylist,
+                onDismiss = { portabilityMode = null },
+            )
         }
     }
 }
 
 @Composable
-private fun MaintenanceCard(
-    uiState: VaultUiState,
-    actions: SettingsScreenActions,
+private fun VaultMaintenanceCard(
+    unavailableCount: Int,
+    isHealing: Boolean,
+    onHealAllUnavailable: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-    ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(text = "Vault Maintenance & Auto-Heal", style = MaterialTheme.typography.titleMedium)
+    VaultCard(modifier = modifier.fillMaxWidth().testTag("maintenance_card"), contentPadding = 16.dp) {
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             Text(
-                text = "Unavailable tracks pending heal: ${uiState.unavailableTracks.size}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                stringResource(Res.string.settings_maintenance_title),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.weight(1f),
             )
-            Button(
-                onClick = actions.onHealAllUnavailable,
-                enabled = !uiState.isHealingTracks && uiState.unavailableTracks.isNotEmpty(),
-            ) {
-                Text("Run Auto-Heal All")
-            }
+            VaultStatusBadge(
+                unavailableCount.toString(),
+                if (unavailableCount > 0) VaultBadgeTone.TOMBSTONED else VaultBadgeTone.VAULTED,
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = stringResource(Res.string.settings_maintenance_pending_count, unavailableCount),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.testTag("maintenance_unavailable_count"),
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            stringResource(Res.string.settings_maintenance_body),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (isHealing) {
+            Spacer(Modifier.height(8.dp))
+            LinearProgressIndicator(Modifier.fillMaxWidth().testTag("maintenance_healing_indicator"))
+        }
+        Spacer(Modifier.height(12.dp))
+        VaultPrimaryButton(
+            onClick = onHealAllUnavailable,
+            enabled = !isHealing && unavailableCount > 0,
+            modifier = Modifier.fillMaxWidth().testTag("maintenance_heal_all_btn"),
+        ) {
+            VaultIcon(VaultIconGlyph.HEAL, size = 16.dp)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                stringResource(
+                    if (isHealing) {
+                        Res.string.settings_maintenance_healing
+                    } else {
+                        Res.string.settings_maintenance_run_heal
+                    },
+                ),
+            )
         }
     }
 }

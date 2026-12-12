@@ -321,6 +321,26 @@ class VaultViewModel(
         }
     }
 
+    fun queueMissingForPlaylist(playlistId: String) {
+        scope.launch {
+            val tracks = repository.getPlaylistTracks(playlistId)
+            val missing =
+                tracks.filter { track ->
+                    track.localAudioPath.isNullOrBlank() && track.remoteStatus != RemoteStatus.UNAVAILABLE_ON_YT
+                }
+            missing.forEach { track ->
+                downloadQueue.enqueue(track.videoId)
+            }
+            if (missing.isNotEmpty()) {
+                _uiState.update {
+                    it.copy(vaultStatusMessage = "Queued ${missing.size} missing track(s) for offline download.")
+                }
+            }
+            refreshQueue()
+            refreshVault()
+        }
+    }
+
     fun updateExploreQuery(query: String) {
         _uiState.update { it.copy(exploreQuery = query) }
     }

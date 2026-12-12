@@ -1,6 +1,14 @@
 build:
   maxIssues: 0
 
+complexity:
+  LongParameterList:
+    ignoreAnnotated:
+      - 'Composable'
+  LongMethod:
+    ignoreAnnotated:
+      - 'Composable'
+
 style:
   MagicNumber:
     active: false

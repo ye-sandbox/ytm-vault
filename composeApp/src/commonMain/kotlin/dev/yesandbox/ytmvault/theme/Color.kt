@@ -1,9 +1,7 @@
 package dev.yesandbox.ytmvault.theme
 
-import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import kotlin.math.PI
@@ -11,7 +9,8 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Converts polar OKLCH coordinates to sRGB [Color] via [ColorSpaces.Oklab] for KMP `commonMain`.
+ * Pure-Kotlin OKLCH -> Oklab -> sRGB color constructor.
+ * Uses kotlin.math.PI (no java.lang.Math.toRadians) so it remains KMP-safe.
  */
 fun oklch(
     l: Float,
@@ -19,123 +18,131 @@ fun oklch(
     hDeg: Float,
     alpha: Float = 1f,
 ): Color {
-    val hRad = hDeg * (PI / 180.0)
+    val clampedL = l.coerceIn(0f, 1f)
+    val clampedC = c.coerceIn(0f, 0.4f)
+    val rad = hDeg.toDouble() * (PI / 180.0)
+    val a = (clampedC * cos(rad)).toFloat().coerceIn(-0.4f, 0.4f)
+    val b = (clampedC * sin(rad)).toFloat().coerceIn(-0.4f, 0.4f)
     return Color(
-        red = l,
-        green = (c * cos(hRad)).toFloat(),
-        blue = (c * sin(hRad)).toFloat(),
-        alpha = alpha,
+        red = clampedL,
+        green = a,
+        blue = b,
+        alpha = alpha.coerceIn(0f, 1f),
         colorSpace = ColorSpaces.Oklab,
     ).convert(ColorSpaces.Srgb)
 }
 
-private val VaultEmerald = Color(0xFF1DB989)
-private val VaultOnEmerald = Color(0xFF002116)
-private val VaultEmeraldContainer = Color(0xFF00513A)
-private val VaultOnEmeraldContainer = Color(0xFF8EF7CE)
+enum class VaultColorSchemeMode(
+    val label: String,
+) {
+    SYSTEM("System"),
+    DARK("Dark"),
+    LIGHT("Light"),
+}
 
-private val VaultSlate = Color(0xFFB3CCC1)
-private val VaultSlateContainer = Color(0xFF354B42)
-private val VaultAmber = Color(0xFFF2B84B)
-private val VaultAmberContainer = Color(0xFF473308)
-private val VaultCrimson = Color(0xFFFF6B6B)
-private val VaultCrimsonContainer = Color(0xFF4C181B)
+enum class VaultPalette(
+    val label: String,
+    val caption: String,
+) {
+    TABLYN("Tablyn", "Signature architectural slate"),
+    NORD("Nord", "Arctic polar calm"),
+    DRACULA("Dracula", "Velvet twilight plum"),
+    CATPPUCCIN("Catppuccin", "Mocha & latte pastel"),
+    SOLARIZED("Solarized", "Precision cyan-sand"),
+    GRUVBOX("Gruvbox", "Warm retro ochre"),
+    TOKYONIGHT("Tokyo Night", "Midnight neon indigo"),
+    ONEDARK("One Dark", "Balanced studio graphite"),
+    GITHUB("GitHub", "Crisp ink & snow"),
+    ROSEPINE("Rosé Pine", "Soho dusk rosewood"),
+    KANAGAWA("Kanagawa", "Sumi ink & wave gold"),
+    EVERFOREST("Everforest", "Botanical moss & bark"),
+    FLEXOKI("Flexoki", "Inky warm editorial"),
+    AYU("Ayu", "Mirage obsidian & sand"),
+    MONOKAI("Monokai", "Classic studio charcoal"),
+    PAPER("Paper", "Warm newsprint minimalism"),
+    CONTRAST("Contrast", "WCAG AAA razor contrast"),
+    COLORBLIND("Colorblind", "Okabe-Ito safe contrast"),
+}
 
-private val VaultDarkSurface = Color(0xFF0B100E)
-private val VaultDarkSurfaceContainerLow = Color(0xFF121917)
-private val VaultDarkSurfaceContainer = Color(0xFF19211E)
-private val VaultDarkSurfaceContainerHigh = Color(0xFF222C28)
-private val VaultDarkOnSurface = Color(0xFFE3E8E5)
-private val VaultDarkOnSurfaceVariant = Color(0xFFA6B2AC)
-private val VaultDarkOutline = Color(0xFF4B5751)
+enum class VaultBrandAccent(
+    val label: String,
+    val hueDeg: Float,
+    val chroma: Float,
+) {
+    NEUTRAL("Neutral", 250f, 0.015f),
+    BLUE("Blue", 248f, 0.165f),
+    EMERALD("Emerald", 156f, 0.155f),
+    VIOLET("Violet", 286f, 0.165f),
+    AMBER("Amber", 72f, 0.155f),
+    ROSE("Rose", 8f, 0.165f),
+    TEAL("Teal", 188f, 0.140f),
+}
 
-private val VaultLightPrimary = Color(0xFF006B4E)
-private val VaultLightPrimaryContainer = Color(0xFF8EF7CE)
-private val VaultLightOnPrimaryContainer = Color(0xFF002116)
-private val VaultLightSecondary = Color(0xFF476358)
-private val VaultLightSecondaryContainer = Color(0xFFCBE8DB)
-private val VaultLightSurface = Color(0xFFF5FAF7)
-private val VaultLightSurfaceContainerLow = Color(0xFFEDF3EF)
-private val VaultLightSurfaceContainer = Color(0xFFE4ECE7)
-private val VaultLightSurfaceContainerHigh = Color(0xFFD9E3DD)
-private val VaultLightOnSurface = Color(0xFF151C19)
-private val VaultLightOnSurfaceVariant = Color(0xFF44524B)
-private val VaultLightOutline = Color(0xFF74847C)
-
-/**
- * Semantic status colors for vault health, tombstones, and download queue states.
- */
 @Immutable
 data class VaultSemanticColors(
+    val hover: Color,
+    val selected: Color,
+    val subtle: Color,
     val vaulted: Color,
     val vaultedContainer: Color,
     val tombstoned: Color,
     val tombstonedContainer: Color,
     val queued: Color,
     val queuedContainer: Color,
+    val info: Color,
+    val infoContainer: Color,
 )
 
-val VaultDarkSemanticColors =
-    VaultSemanticColors(
-        vaulted = VaultEmerald,
-        vaultedContainer = VaultEmeraldContainer,
-        tombstoned = VaultCrimson,
-        tombstonedContainer = VaultCrimsonContainer,
-        queued = VaultAmber,
-        queuedContainer = VaultAmberContainer,
-    )
+@Suppress("ktlint:compose:compositionlocal-allowlist")
+val LocalVaultSemanticColors =
+    staticCompositionLocalOf {
+        buildSemanticColors(
+            isDark = true,
+            accent = VaultBrandAccent.EMERALD,
+            highContrast = false,
+            colorblind = false,
+        )
+    }
 
-val VaultLightSemanticColors =
-    VaultSemanticColors(
-        vaulted = VaultLightPrimary,
-        vaultedContainer = VaultLightPrimaryContainer,
-        tombstoned = Color(0xFFB3261E),
-        tombstonedContainer = Color(0xFFF9DEDC),
-        queued = Color(0xFF9A5B00),
-        queuedContainer = Color(0xFFFFE5BA),
-    )
+@Suppress("CyclomaticComplexMethod")
+internal fun buildSemanticColors(
+    isDark: Boolean,
+    accent: VaultBrandAccent,
+    highContrast: Boolean,
+    colorblind: Boolean,
+): VaultSemanticColors {
+    val vaultedHue = if (colorblind) 196f else 156f
+    val tombstonedHue = if (colorblind) 56f else 36f
+    val queuedHue = if (colorblind) 265f else 245f
+    val infoHue = 215f
 
-/**
- * Authorial dark color scheme for the ytm-vault offline library experience.
- */
-val VaultDarkColorScheme: ColorScheme =
-    darkColorScheme(
-        primary = VaultEmerald,
-        onPrimary = VaultOnEmerald,
-        primaryContainer = VaultEmeraldContainer,
-        onPrimaryContainer = VaultOnEmeraldContainer,
-        secondary = VaultSlate,
-        secondaryContainer = VaultSlateContainer,
-        tertiary = VaultAmber,
-        error = VaultCrimson,
-        errorContainer = VaultCrimsonContainer,
-        background = VaultDarkSurface,
-        surface = VaultDarkSurface,
-        surfaceContainerLow = VaultDarkSurfaceContainerLow,
-        surfaceContainer = VaultDarkSurfaceContainer,
-        surfaceContainerHigh = VaultDarkSurfaceContainerHigh,
-        onSurface = VaultDarkOnSurface,
-        onSurfaceVariant = VaultDarkOnSurfaceVariant,
-        outline = VaultDarkOutline,
-    )
-
-/**
- * Authorial light color scheme for the ytm-vault offline library experience.
- */
-val VaultLightColorScheme: ColorScheme =
-    lightColorScheme(
-        primary = VaultLightPrimary,
-        onPrimary = Color.White,
-        primaryContainer = VaultLightPrimaryContainer,
-        onPrimaryContainer = VaultLightOnPrimaryContainer,
-        secondary = VaultLightSecondary,
-        secondaryContainer = VaultLightSecondaryContainer,
-        background = VaultLightSurface,
-        surface = VaultLightSurface,
-        surfaceContainerLow = VaultLightSurfaceContainerLow,
-        surfaceContainer = VaultLightSurfaceContainer,
-        surfaceContainerHigh = VaultLightSurfaceContainerHigh,
-        onSurface = VaultLightOnSurface,
-        onSurfaceVariant = VaultLightOnSurfaceVariant,
-        outline = VaultLightOutline,
-    )
+    return if (isDark) {
+        VaultSemanticColors(
+            hover = oklch(if (highContrast) 0.24f else 0.23f, 0.01f, accent.hueDeg, 0.85f),
+            selected = oklch(0.28f, accent.chroma * 0.42f, accent.hueDeg),
+            subtle = oklch(0.20f, 0.008f, accent.hueDeg),
+            vaulted = oklch(if (highContrast) 0.84f else 0.76f, 0.155f, vaultedHue),
+            vaultedContainer = oklch(if (highContrast) 0.20f else 0.23f, 0.065f, vaultedHue),
+            tombstoned = oklch(if (highContrast) 0.85f else 0.78f, 0.155f, tombstonedHue),
+            tombstonedContainer = oklch(if (highContrast) 0.21f else 0.24f, 0.070f, tombstonedHue),
+            queued = oklch(if (highContrast) 0.84f else 0.75f, 0.145f, queuedHue),
+            queuedContainer = oklch(if (highContrast) 0.20f else 0.24f, 0.065f, queuedHue),
+            info = oklch(0.76f, 0.125f, infoHue),
+            infoContainer = oklch(0.23f, 0.055f, infoHue),
+        )
+    } else {
+        VaultSemanticColors(
+            hover = oklch(0.92f, 0.01f, accent.hueDeg, 0.85f),
+            selected = oklch(0.90f, accent.chroma * 0.30f, accent.hueDeg),
+            subtle = oklch(0.95f, 0.006f, accent.hueDeg),
+            vaulted = oklch(if (highContrast) 0.36f else 0.44f, 0.145f, vaultedHue),
+            vaultedContainer = oklch(if (highContrast) 0.94f else 0.92f, 0.055f, vaultedHue),
+            tombstoned = oklch(if (highContrast) 0.40f else 0.48f, 0.145f, tombstonedHue),
+            tombstonedContainer = oklch(if (highContrast) 0.95f else 0.93f, 0.060f, tombstonedHue),
+            queued = oklch(if (highContrast) 0.38f else 0.46f, 0.145f, queuedHue),
+            queuedContainer = oklch(if (highContrast) 0.94f else 0.92f, 0.050f, queuedHue),
+            info = oklch(0.46f, 0.125f, infoHue),
+            infoContainer = oklch(0.92f, 0.045f, infoHue),
+        )
+    }
+}

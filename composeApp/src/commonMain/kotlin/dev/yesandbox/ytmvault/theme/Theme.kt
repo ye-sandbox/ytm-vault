@@ -3,33 +3,133 @@ package dev.yesandbox.ytmvault.theme
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
-/**
- * Returns the semantic status colors matching the active light or dark [MaterialTheme].
- */
-@Composable
-fun vaultSemanticColors(): VaultSemanticColors =
-    if (MaterialTheme.colorScheme.background.luminance() < 0.5f) {
-        VaultDarkSemanticColors
-    } else {
-        VaultLightSemanticColors
+@Immutable
+data class VaultThemePreferences(
+    val scheme: VaultColorSchemeMode = VaultColorSchemeMode.SYSTEM,
+    val palette: VaultPalette = VaultPalette.TABLYN,
+    val accent: VaultBrandAccent = VaultBrandAccent.EMERALD,
+    val solidSurfaces: Boolean = false,
+    val highContrast: Boolean = false,
+)
+
+@Immutable
+data class VaultThemeChromeConfig(
+    val isDark: Boolean = true,
+    val solidSurfaces: Boolean = false,
+    val highContrast: Boolean = false,
+) {
+    val borderWidth: Dp get() = if (highContrast) 2.dp else 1.dp
+    val useFrostedChrome: Boolean get() = !solidSurfaces && !highContrast
+}
+
+@Suppress("ktlint:compose:compositionlocal-allowlist")
+val LocalVaultThemeChromeConfig = staticCompositionLocalOf { VaultThemeChromeConfig() }
+
+interface VaultThemePreferencesStore {
+    suspend fun load(): VaultThemePreferences
+
+    suspend fun save(preferences: VaultThemePreferences)
+}
+
+class InMemoryVaultThemeStore(
+    private var current: VaultThemePreferences = VaultThemePreferences(),
+) : VaultThemePreferencesStore {
+    override suspend fun load(): VaultThemePreferences = current
+
+    override suspend fun save(preferences: VaultThemePreferences) {
+        current = preferences
+    }
+}
+
+class VaultThemeController(
+    private val store: VaultThemePreferencesStore = InMemoryVaultThemeStore(),
+    private val scope: CoroutineScope,
+    initial: VaultThemePreferences = VaultThemePreferences(),
+) {
+    private val _state = MutableStateFlow(initial)
+    val state: StateFlow<VaultThemePreferences> = _state.asStateFlow()
+
+    init {
+        scope.launch {
+            runCatching { store.load() }.onSuccess { loaded -> _state.value = loaded }
+        }
     }
 
-/**
- * Root Material 3 theme for ytm-vault across Android and Desktop targets.
- * Dynamic color is intentionally disabled to preserve Tablyn semantic tokens.
- */
+    fun setScheme(mode: VaultColorSchemeMode) = mutate { copy(scheme = mode) }
+
+    fun setPalette(palette: VaultPalette) = mutate { copy(palette = palette) }
+
+    fun setAccent(accent: VaultBrandAccent) = mutate { copy(accent = accent) }
+
+    fun setSolidSurfaces(enabled: Boolean) = mutate { copy(solidSurfaces = enabled) }
+
+    fun setHighContrast(enabled: Boolean) = mutate { copy(highContrast = enabled) }
+
+    private fun mutate(transform: VaultThemePreferences.() -> VaultThemePreferences) {
+        var updated = _state.value
+        _state.update { current ->
+            updated = current.transform()
+            updated
+        }
+        scope.launch { runCatching { store.save(updated) } }
+    }
+}
+
 @Composable
 fun VaultTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    preferences: VaultThemePreferences = VaultThemePreferences(),
     content: @Composable () -> Unit,
 ) {
-    val colorScheme = if (darkTheme) VaultDarkColorScheme else VaultLightColorScheme
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = VaultTypography,
-        shapes = VaultShapes,
-        content = content,
-    )
+    val systemDark = isSystemInDarkTheme()
+    val isDark =
+        when (preferences.scheme) {
+            VaultColorSchemeMode.SYSTEM -> systemDark
+            VaultColorSchemeMode.DARK -> true
+            VaultColorSchemeMode.LIGHT -> false
+        }
+    // Dynamic color is intentionally disabled while Tablyn theme system is active.
+    val colorScheme =
+        buildVaultColorScheme(
+            palette = preferences.palette,
+            accent = preferences.accent,
+            isDark = isDark,
+            highContrast = preferences.highContrast,
+        )
+    val semanticColors =
+        buildSemanticColors(
+            isDark = isDark,
+            accent = preferences.accent,
+            highContrast = preferences.highContrast,
+            colorblind = preferences.palette == VaultPalette.COLORBLIND,
+        )
+    val chromeConfig =
+        VaultThemeChromeConfig(
+            isDark = isDark,
+            solidSurfaces = preferences.solidSurfaces,
+            highContrast = preferences.highContrast,
+        )
+
+    CompositionLocalProvider(
+        LocalVaultSemanticColors provides semanticColors,
+        LocalVaultThemeChromeConfig provides chromeConfig,
+    ) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = rememberVaultTypography(),
+            shapes = VaultShapes,
+            content = content,
+        )
+    }
 }
