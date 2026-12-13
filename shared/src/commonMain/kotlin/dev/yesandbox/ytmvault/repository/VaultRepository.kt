@@ -25,6 +25,7 @@ import dev.yesandbox.ytmvault.domain.TrackOrigin
 import dev.yesandbox.ytmvault.domain.TrackPlayStat
 import dev.yesandbox.ytmvault.domain.VaultHealthSummary
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -179,6 +180,21 @@ interface VaultRepository {
         durationSec: Int,
         updatedAtIso: String,
     )
+
+    @Suppress("LongParameterList")
+    suspend fun updateTrackEnrichedMetadata(
+        videoId: String,
+        album: String? = null,
+        releaseYear: Int? = null,
+        genre: String? = null,
+        isrc: String? = null,
+        mbid: String? = null,
+        hdCoverUrl: String? = null,
+        metadataSource: String,
+        enrichedAtIso: String,
+    ) {}
+
+    suspend fun getTracksPendingEnrichment(limit: Int = 50): ImmutableList<Track> = persistentListOf()
 
     suspend fun listAllPlaylists(): ImmutableList<Playlist>
 
@@ -549,6 +565,41 @@ class SqlDelightVaultRepository(
             )
         }
     }
+
+    @Suppress("LongParameterList")
+    override suspend fun updateTrackEnrichedMetadata(
+        videoId: String,
+        album: String?,
+        releaseYear: Int?,
+        genre: String?,
+        isrc: String?,
+        mbid: String?,
+        hdCoverUrl: String?,
+        metadataSource: String,
+        enrichedAtIso: String,
+    ) {
+        session.writeImmediate {
+            updateTrackEnrichedMetadata(
+                album,
+                releaseYear?.toLong(),
+                genre,
+                isrc,
+                mbid,
+                hdCoverUrl,
+                metadataSource,
+                enrichedAtIso,
+                enrichedAtIso,
+                videoId,
+            )
+        }
+    }
+
+    override suspend fun getTracksPendingEnrichment(limit: Int): ImmutableList<Track> =
+        queries
+            .selectTracksPendingEnrichment(limit.toLong())
+            .executeAsList()
+            .map { it.toDomain(json) }
+            .toImmutableList()
 
     override suspend fun listAllPlaylists(): ImmutableList<Playlist> =
         queries

@@ -25,6 +25,10 @@
 | `WifiPeerSync` | Ephemeral LAN HTTP server | Paired Android/Desktop client | JSON manifest diff + binary `.opus`/`.m4a` range transfer | LAN-only pairing via QR/short-lived PIN; chunked `<= 1,000` manifest rows |
 | `LastFmScrobbleClient` | `scrobbler` Ktor client + OS Keystore | `scrobble_outbox` + `listening_events` | Last.fm API 2.0 (`auth.getSession`, `track.updateNowPlaying`, `track.scrobble` <= 50/batch, `user.getRecentTracks` <= 200/page) | `session_key` stored in OS Keystore/Keychain; MD5 `api_sig`; 14-day scrobble window |
 | `LocalAnalyticsEngine` | `analytics` domain service | UI Stats / Insights views | Indexed SQLite aggregations on `listening_events` (`7d`, `1m`, `3m`, `6m`, `1y`, `overall`) | 100% offline; unifies `LOCAL_VAULT`, `STREAM`, and `LASTFM_IMPORT` events |
+| `CatalogProvider` / `AudioSourceProvider` | `DeezerPublicCatalogClient`, `YouTubeMediaProvider` | `MetadataEnrichmentPipeline`, `SpotifyPlaylistImporter`, `downloader` | `CatalogTrack` / `CatalogPlaylist` vs `AudioStream` | `YouTubeMediaProvider` bridges both interfaces for backwards compatibility |
+| `MetadataEnrichmentPipeline` | `DeezerPublicCatalogClient` + `MusicBrainzEnricher` + `CoverArtArchiveClient` | `tracks` SQLite table + `AudioMetadataTagger` | Persists `release_year`, `genre`, `isrc`, `mbid`, `hd_cover_url`, `metadata_source`, `metadata_enriched_at` | Re-tags local `.opus`/`.m4a` files and updates `file_sha256` when `retagLocalAudio = true` |
+| `SpotifyPlaylistImporter` | Spotify OAuth2 PKCE + Web API | `YouTubeMediaProvider` + `AutoHealMatcher` + `VaultRepository` | `buildAuthorizeUrl`, `exchangeAuthorizationCode`, `importPlaylist` | Resolves Spotify tracks to YT `video_id` and persists ISRC/year/HD cover |
+| `ListenBrainzScrobbleClient` | `catalog` Ktor client | ListenBrainz v1 API (`/1/submit-listens`) | `playing_now`, `single`, `import` with `Authorization: Token <token>` | Optional scrobble target alongside Last.fm |
 
 ---
 

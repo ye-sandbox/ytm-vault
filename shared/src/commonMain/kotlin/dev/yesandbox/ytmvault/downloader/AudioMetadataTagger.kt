@@ -10,6 +10,9 @@ data class AudioTagMetadata(
     val title: String,
     val artists: List<String>,
     val album: String? = null,
+    val year: Int? = null,
+    val genre: String? = null,
+    val isrc: String? = null,
     val coverBytes: ByteArray? = null,
     val coverMimeType: String = "image/jpeg",
 ) {
@@ -19,6 +22,9 @@ data class AudioTagMetadata(
         return title == other.title &&
             artists == other.artists &&
             album == other.album &&
+            year == other.year &&
+            genre == other.genre &&
+            isrc == other.isrc &&
             coverMimeType == other.coverMimeType &&
             (coverBytes contentEquals other.coverBytes)
     }
@@ -27,6 +33,9 @@ data class AudioTagMetadata(
         var result = title.hashCode()
         result = 31 * result + artists.hashCode()
         result = 31 * result + (album?.hashCode() ?: 0)
+        result = 31 * result + (year ?: 0)
+        result = 31 * result + (genre?.hashCode() ?: 0)
+        result = 31 * result + (isrc?.hashCode() ?: 0)
         result = 31 * result + (coverBytes?.contentHashCode() ?: 0)
         result = 31 * result + coverMimeType.hashCode()
         return result
@@ -94,6 +103,15 @@ private object OggOpusTagger {
                 }
                 metadata.album?.takeIf { it.isNotBlank() }?.let { album ->
                     add("ALBUM=$album")
+                }
+                metadata.year?.takeIf { it > 0 }?.let { year ->
+                    add("DATE=$year")
+                }
+                metadata.genre?.takeIf { it.isNotBlank() }?.let { genre ->
+                    add("GENRE=$genre")
+                }
+                metadata.isrc?.takeIf { it.isNotBlank() }?.let { isrc ->
+                    add("ISRC=$isrc")
                 }
                 metadata.coverBytes?.takeIf { it.isNotEmpty() }?.let { cover ->
                     val block = buildFlacPictureBlock(cover, metadata.coverMimeType)
@@ -380,6 +398,12 @@ private object Mp4Tagger {
         }
         metadata.album?.takeIf { it.isNotBlank() }?.let { album ->
             items += buildTextAtom("\u00A9alb", album)
+        }
+        metadata.year?.takeIf { it > 0 }?.let { year ->
+            items += buildTextAtom("\u00A9day", year.toString())
+        }
+        metadata.genre?.takeIf { it.isNotBlank() }?.let { genre ->
+            items += buildTextAtom("\u00A9gen", genre)
         }
         metadata.coverBytes?.takeIf { it.isNotEmpty() }?.let { cover ->
             val typeIndicator = if (metadata.coverMimeType.contains("png", ignoreCase = true)) 14 else 13

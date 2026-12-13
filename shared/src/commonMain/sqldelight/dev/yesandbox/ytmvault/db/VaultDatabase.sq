@@ -26,6 +26,13 @@ CREATE TABLE tracks (
     bitrate_kbps INTEGER,
     file_sha256 TEXT,
     downloaded_at TEXT,
+    release_year INTEGER,
+    genre TEXT,
+    isrc TEXT,
+    mbid TEXT,
+    hd_cover_url TEXT,
+    metadata_enriched_at TEXT,
+    metadata_source TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
@@ -186,6 +193,25 @@ SET replacement_video_id = ?,
     remote_status = 'REPLACED',
     updated_at = ?
 WHERE video_id = ?;
+
+updateTrackEnrichedMetadata:
+UPDATE tracks
+SET album = COALESCE(?, album),
+    release_year = COALESCE(?, release_year),
+    genre = COALESCE(?, genre),
+    isrc = COALESCE(?, isrc),
+    mbid = COALESCE(?, mbid),
+    hd_cover_url = COALESCE(?, hd_cover_url),
+    metadata_source = ?,
+    metadata_enriched_at = ?,
+    updated_at = ?
+WHERE video_id = ?;
+
+selectTracksPendingEnrichment:
+SELECT * FROM tracks
+WHERE metadata_enriched_at IS NULL
+ORDER BY updated_at DESC
+LIMIT ?;
 
 deleteTrackByVideoId:
 DELETE FROM tracks WHERE video_id = ?;

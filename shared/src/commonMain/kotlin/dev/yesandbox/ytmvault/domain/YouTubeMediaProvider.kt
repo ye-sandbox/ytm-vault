@@ -2,6 +2,7 @@ package dev.yesandbox.ytmvault.domain
 
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 
 /**
  * Upstream track metadata returned by a media provider adapter.
@@ -48,8 +49,14 @@ data class AudioStream(
 
 /**
  * Pluggable boundary isolating InnerTube/extractor implementations from domain logic.
+ * Bridges both [CatalogProvider] and [AudioSourceProvider] for backwards compatibility.
  */
-interface YouTubeMediaProvider {
+interface YouTubeMediaProvider :
+    CatalogProvider,
+    AudioSourceProvider {
+    override val sourceName: String
+        get() = "youtube_music"
+
     suspend fun searchTracks(
         query: String,
         limit: Int = 20,
@@ -59,8 +66,24 @@ interface YouTubeMediaProvider {
 
     suspend fun fetchPlaylist(browseId: String): RemotePlaylistSnapshot
 
-    suspend fun resolveAudioStream(
+    override suspend fun resolveAudioStream(
         videoId: String,
         allowAuthenticatedSession: Boolean,
     ): AudioStream?
+
+    override suspend fun searchCatalogTracks(
+        query: String,
+        limit: Int,
+    ): ImmutableList<CatalogTrack> =
+        searchTracks(query = query, limit = limit)
+            .map { it.toCatalogTrack(sourceName) }
+            .toImmutableList()
+
+    override suspend fun fetchCatalogPlaylist(playlistId: String): CatalogPlaylist? =
+        fetchPlaylist(playlistId).toCatalogPlaylist(sourceName)
+
+    override suspend fun searchAudioSources(
+        query: String,
+        limit: Int,
+    ): ImmutableList<RemoteTrack> = searchTracks(query = query, limit = limit)
 }

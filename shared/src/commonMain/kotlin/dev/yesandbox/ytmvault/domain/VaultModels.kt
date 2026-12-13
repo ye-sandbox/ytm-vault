@@ -95,6 +95,13 @@ data class Track(
     val downloadedAt: String?,
     val createdAt: String,
     val updatedAt: String,
+    val releaseYear: Int? = null,
+    val genre: String? = null,
+    val isrc: String? = null,
+    val mbid: String? = null,
+    val hdCoverUrl: String? = null,
+    val metadataEnrichedAt: String? = null,
+    val metadataSource: String? = null,
 )
 
 /**

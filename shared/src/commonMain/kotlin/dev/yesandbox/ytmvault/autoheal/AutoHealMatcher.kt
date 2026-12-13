@@ -117,22 +117,44 @@ class AutoHealMatcher(
     private fun selectBestCandidate(
         track: Track,
         candidates: List<RemoteTrack>,
+    ): RemoteTrack? =
+        findBestMatch(
+            title = track.title,
+            artists = track.artists,
+            durationSec = track.durationSec,
+            candidates = candidates,
+            excludeVideoId = track.videoId,
+        )
+
+    /**
+     * Selects the best matching [RemoteTrack] from [candidates] using normalized title overlap,
+     * artist match, and `durationSec ±5s` tolerance.
+     */
+    fun findBestMatch(
+        title: String,
+        artists: List<String>,
+        durationSec: Int,
+        candidates: List<RemoteTrack>,
+        excludeVideoId: String? = null,
     ): RemoteTrack? {
-        val targetTitle = normalizeText(track.title)
-        val targetTitleTokens = tokenize(targetTitle)
-        val targetArtists = track.artists.map(::normalizeText).filter { it.isNotEmpty() }
+        val targetTitle = normalizeAutoHealText(title)
+        val targetTitleTokens = tokenizeAutoHealText(targetTitle)
+        val targetArtists = artists.map(::normalizeAutoHealText).filter { it.isNotEmpty() }
 
         return candidates
             .asSequence()
-            .filter { it.videoId != track.videoId }
-            .filter { abs(it.durationSec - track.durationSec) <= DURATION_TOLERANCE_SEC }
-            .mapNotNull { candidate ->
+            .filter { excludeVideoId == null || it.videoId != excludeVideoId }
+            .filter {
+                durationSec <= 0 ||
+                    it.durationSec <= 0 ||
+                    abs(it.durationSec - durationSec) <= DURATION_TOLERANCE_SEC
+            }.mapNotNull { candidate ->
                 val score =
                     scoreCandidate(
                         targetTitle = targetTitle,
                         targetTitleTokens = targetTitleTokens,
                         targetArtists = targetArtists,
-                        targetDurationSec = track.durationSec,
+                        targetDurationSec = durationSec,
                         candidate = candidate,
                     )
                 if (score >= MIN_ACCEPTABLE_SCORE) candidate to score else null
@@ -147,80 +169,100 @@ class AutoHealMatcher(
         targetDurationSec: Int,
         candidate: RemoteTrack,
     ): Int {
-        val candTitle = normalizeText(candidate.title)
-        val candTitleTokens = tokenize(candTitle)
-        val candArtists = candidate.artists.map(::normalizeText).filter { it.isNotEmpty() }
+        val candTitle = normalizeAutoHealText(candidate.title)
+        val candTitleTokens = tokenizeAutoHealText(candTitle)
+        val candArtists = candidate.artists.map(::normalizeAutoHealText).filter { it.isNotEmpty() }
 
-        val titleOverlap = tokenOverlapRatio(targetTitleTokens, candTitleTokens)
-        val titleExact = targetTitle.isNotEmpty() && candTitle == targetTitle
-        val titleScore =
-            when {
-                titleExact -> SCORE_EXACT_TITLE
-                titleOverlap >= HIGH_OVERLAP_THRESHOLD -> SCORE_HIGH_TITLE
-                titleOverlap >= MIN_TITLE_OVERLAP_THRESHOLD -> SCORE_PARTIAL_TITLE
-                else -> 0
-            }
-
-        val artistScore =
-            if (targetArtists.isEmpty()) {
-                SCORE_NO_ARTIST_PENALTY_FREE
-            } else {
-                val artistMatched =
-                    targetArtists.any { targetArtist ->
-                        candArtists.any { candArtist ->
-                            candArtist == targetArtist ||
-                                candArtist.contains(targetArtist) ||
-                                targetArtist.contains(candArtist)
-                        } ||
-                            candTitle.contains(targetArtist)
-                    }
-                if (artistMatched) SCORE_ARTIST_MATCH else 0
-            }
+        val titleOverlap = autoHealTokenOverlap(targetTitleTokens, candTitleTokens)
+        val titleScore = scoreAutoHealTitleMatch(targetTitle, candTitle, titleOverlap)
+        val artistScore = scoreAutoHealArtistMatch(targetArtists, candArtists, candTitle)
 
         return if (titleScore == 0 || artistScore == 0) {
             0
         } else {
-            val durationDiff = abs(candidate.durationSec - targetDurationSec)
-            val durationBonus = (DURATION_TOLERANCE_SEC - durationDiff) * 2
-            titleScore + artistScore + durationBonus
+            titleScore + artistScore + computeAutoHealDurationBonus(targetDurationSec, candidate.durationSec)
         }
-    }
-
-    private fun normalizeText(input: String): String =
-        input
-            .lowercase()
-            .replace(NON_ALPHANUMERIC_REGEX, " ")
-            .replace(WHITESPACE_REGEX, " ")
-            .trim()
-
-    private fun tokenize(normalized: String): Set<String> =
-        normalized
-            .split(' ')
-            .filter { it.isNotBlank() }
-            .toSet()
-
-    private fun tokenOverlapRatio(
-        a: Set<String>,
-        b: Set<String>,
-    ): Double {
-        if (a.isEmpty() || b.isEmpty()) return 0.0
-        val intersection = a.intersect(b).size.toDouble()
-        val union = a.union(b).size.toDouble()
-        return intersection / union
     }
 
     companion object {
         const val DURATION_TOLERANCE_SEC = 5
         private const val SEARCH_LIMIT = 10
         private const val MIN_ACCEPTABLE_SCORE = 60
-        private const val SCORE_EXACT_TITLE = 50
-        private const val SCORE_HIGH_TITLE = 40
-        private const val SCORE_PARTIAL_TITLE = 25
-        private const val SCORE_ARTIST_MATCH = 40
-        private const val SCORE_NO_ARTIST_PENALTY_FREE = 20
-        private const val HIGH_OVERLAP_THRESHOLD = 0.75
-        private const val MIN_TITLE_OVERLAP_THRESHOLD = 0.5
-        private val NON_ALPHANUMERIC_REGEX = Regex("[^a-z0-9\\s]")
-        private val WHITESPACE_REGEX = Regex("\\s+")
     }
 }
+
+private val NON_ALPHANUMERIC_TOP = Regex("[^a-z0-9\\s]")
+private val WHITESPACE_TOP = Regex("\\s+")
+
+private fun normalizeAutoHealText(input: String): String =
+    input
+        .lowercase()
+        .replace(NON_ALPHANUMERIC_TOP, " ")
+        .replace(WHITESPACE_TOP, " ")
+        .trim()
+
+private fun tokenizeAutoHealText(normalized: String): Set<String> =
+    normalized
+        .split(' ')
+        .filter { it.isNotBlank() }
+        .toSet()
+
+private fun autoHealTokenOverlap(
+    a: Set<String>,
+    b: Set<String>,
+): Double {
+    if (a.isEmpty() || b.isEmpty()) return 0.0
+    val intersection = a.intersect(b).size.toDouble()
+    val union = a.union(b).size.toDouble()
+    return intersection / union
+}
+
+private const val SCORE_EXACT_TITLE_TOP = 50
+private const val SCORE_HIGH_TITLE_TOP = 40
+private const val SCORE_PARTIAL_TITLE_TOP = 25
+private const val SCORE_ARTIST_MATCH_TOP = 40
+private const val SCORE_NO_ARTIST_TOP = 20
+private const val HIGH_OVERLAP_TOP = 0.75
+private const val MIN_OVERLAP_TOP = 0.5
+
+private fun scoreAutoHealTitleMatch(
+    targetTitle: String,
+    candTitle: String,
+    titleOverlap: Double,
+): Int =
+    when {
+        targetTitle.isNotEmpty() && candTitle == targetTitle -> SCORE_EXACT_TITLE_TOP
+        titleOverlap >= HIGH_OVERLAP_TOP -> SCORE_HIGH_TITLE_TOP
+        titleOverlap >= MIN_OVERLAP_TOP -> SCORE_PARTIAL_TITLE_TOP
+        else -> 0
+    }
+
+private fun scoreAutoHealArtistMatch(
+    targetArtists: List<String>,
+    candArtists: List<String>,
+    candTitle: String,
+): Int =
+    if (targetArtists.isEmpty()) {
+        SCORE_NO_ARTIST_TOP
+    } else {
+        val matched =
+            targetArtists.any { targetArtist ->
+                candArtists.any { candArtist ->
+                    candArtist == targetArtist ||
+                        candArtist.contains(targetArtist) ||
+                        targetArtist.contains(candArtist)
+                } ||
+                    candTitle.contains(targetArtist)
+            }
+        if (matched) SCORE_ARTIST_MATCH_TOP else 0
+    }
+
+private fun computeAutoHealDurationBonus(
+    targetDurationSec: Int,
+    candidateDurationSec: Int,
+): Int =
+    if (targetDurationSec <= 0 || candidateDurationSec <= 0) {
+        AutoHealMatcher.DURATION_TOLERANCE_SEC
+    } else {
+        (AutoHealMatcher.DURATION_TOLERANCE_SEC - abs(candidateDurationSec - targetDurationSec)) * 2
+    }

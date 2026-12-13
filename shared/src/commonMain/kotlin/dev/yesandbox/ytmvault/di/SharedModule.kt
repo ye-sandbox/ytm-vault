@@ -3,8 +3,16 @@ package dev.yesandbox.ytmvault.di
 import dev.yesandbox.ytmvault.analytics.LocalAnalyticsEngine
 import dev.yesandbox.ytmvault.auth.AuthSessionVault
 import dev.yesandbox.ytmvault.autoheal.AutoHealMatcher
+import dev.yesandbox.ytmvault.catalog.CoverArtArchiveClient
+import dev.yesandbox.ytmvault.catalog.DeezerPublicCatalogClient
+import dev.yesandbox.ytmvault.catalog.ListenBrainzScrobbleClient
+import dev.yesandbox.ytmvault.catalog.MetadataEnrichmentPipeline
+import dev.yesandbox.ytmvault.catalog.MusicBrainzEnricher
+import dev.yesandbox.ytmvault.catalog.SpotifyPlaylistImporter
 import dev.yesandbox.ytmvault.diagnostics.DiagnosticLogger
 import dev.yesandbox.ytmvault.diagnostics.NoOpDiagnosticLogger
+import dev.yesandbox.ytmvault.domain.AudioSourceProvider
+import dev.yesandbox.ytmvault.domain.CatalogProvider
 import dev.yesandbox.ytmvault.domain.YouTubeMediaProvider
 import dev.yesandbox.ytmvault.downloader.AudioMetadataTagger
 import dev.yesandbox.ytmvault.downloader.LazyDownloadQueue
@@ -79,6 +87,12 @@ val sharedModule: Module =
                 streamCache = get(),
             )
         }
+        single<AudioSourceProvider> { get<YouTubeMediaProvider>() }
+        single { DeezerPublicCatalogClient(httpClient = get(), json = get()) }
+        single<CatalogProvider> { get<DeezerPublicCatalogClient>() }
+        single { MusicBrainzEnricher(httpClient = get(), json = get()) }
+        single { CoverArtArchiveClient(httpClient = get(), json = get()) }
+        single { ListenBrainzScrobbleClient(httpClient = get(), json = get()) }
         single<VaultRepository> { SqlDelightVaultRepository(session = get(), json = get()) }
         single { ImmutableSyncEngine(mediaProvider = get(), repository = get()) }
         single { AutoHealMatcher(mediaProvider = get(), repository = get()) }
@@ -132,4 +146,24 @@ val sharedModule: Module =
         }
         single { LocalAnalyticsEngine(repository = get()) }
         single<LyricsProvider> { LrclibClient(httpClient = get(), json = get()) }
+        single {
+            MetadataEnrichmentPipeline(
+                repository = get(),
+                deezerClient = get(),
+                musicBrainzEnricher = get(),
+                coverArtClient = get(),
+                blobStore = get(),
+                tagger = get(),
+                httpClient = get(),
+            )
+        }
+        single {
+            SpotifyPlaylistImporter(
+                httpClient = get(),
+                json = get(),
+                mediaProvider = get(),
+                autoHealMatcher = get(),
+                repository = get(),
+            )
+        }
     }

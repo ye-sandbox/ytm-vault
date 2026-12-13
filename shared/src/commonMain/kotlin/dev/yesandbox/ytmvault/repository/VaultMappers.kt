@@ -52,6 +52,13 @@ internal fun Tracks.toDomain(json: Json): Track =
         downloadedAt = downloaded_at,
         createdAt = created_at,
         updatedAt = updated_at,
+        releaseYear = release_year?.toInt(),
+        genre = genre,
+        isrc = isrc,
+        mbid = mbid,
+        hdCoverUrl = hd_cover_url,
+        metadataEnrichedAt = metadata_enriched_at,
+        metadataSource = metadata_source,
     )
 
 internal fun SelectTracksByPlaylistId.toDomain(json: Json): Track =
@@ -72,6 +79,13 @@ internal fun SelectTracksByPlaylistId.toDomain(json: Json): Track =
         downloadedAt = downloaded_at,
         createdAt = created_at,
         updatedAt = updated_at,
+        releaseYear = release_year?.toInt(),
+        genre = genre,
+        isrc = isrc,
+        mbid = mbid,
+        hdCoverUrl = hd_cover_url,
+        metadataEnrichedAt = metadata_enriched_at,
+        metadataSource = metadata_source,
     )
 
 internal fun SelectTrackByFileSha256.toDomain(json: Json): Track =
@@ -92,6 +106,13 @@ internal fun SelectTrackByFileSha256.toDomain(json: Json): Track =
         downloadedAt = downloaded_at,
         createdAt = created_at,
         updatedAt = updated_at,
+        releaseYear = release_year?.toInt(),
+        genre = genre,
+        isrc = isrc,
+        mbid = mbid,
+        hdCoverUrl = hd_cover_url,
+        metadataEnrichedAt = metadata_enriched_at,
+        metadataSource = metadata_source,
     )
 
 internal fun Playlist_items.toDomain(): PlaylistItem =

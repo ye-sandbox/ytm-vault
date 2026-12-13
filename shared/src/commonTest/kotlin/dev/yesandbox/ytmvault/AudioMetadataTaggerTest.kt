@@ -34,6 +34,9 @@ class AudioMetadataTaggerTest {
                         title = "Vault Song",
                         artists = listOf("Artist A", "Artist B"),
                         album = "Vault Album",
+                        year = 2024,
+                        genre = "Synthwave",
+                        isrc = "USRC17607839",
                         coverBytes = cover,
                     ),
             )
@@ -45,6 +48,9 @@ class AudioMetadataTaggerTest {
         assertTrue(text.contains("ARTIST=Artist A"))
         assertTrue(text.contains("ARTIST=Artist B"))
         assertTrue(text.contains("ALBUM=Vault Album"))
+        assertTrue(text.contains("DATE=2024"))
+        assertTrue(text.contains("GENRE=Synthwave"))
+        assertTrue(text.contains("ISRC=USRC17607839"))
         assertTrue(text.contains("METADATA_BLOCK_PICTURE="))
         assertEquals('O'.code.toByte(), output[0])
         assertEquals('g'.code.toByte(), output[1])
@@ -71,6 +77,8 @@ class AudioMetadataTaggerTest {
                         title = "M4A Track",
                         artists = listOf("M4A Artist"),
                         album = "M4A Album",
+                        year = 2023,
+                        genre = "Electronic",
                         coverBytes = byteArrayOf(1, 2, 3, 4),
                     ),
             )
@@ -82,6 +90,8 @@ class AudioMetadataTaggerTest {
         assertTrue(text.contains("M4A Track"))
         assertTrue(text.contains("M4A Artist"))
         assertTrue(text.contains("M4A Album"))
+        assertTrue(text.contains("2023"))
+        assertTrue(text.contains("Electronic"))
         assertTrue(text.contains("covr"))
 
         val stcoIndex = text.indexOf("stco")
