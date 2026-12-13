@@ -37,6 +37,7 @@ kotlin {
             implementation(libs.androidx.work.runtime.ktx)
             implementation(libs.kotlinx.coroutines.android)
             implementation(libs.ktor.client.okhttp)
+            implementation(libs.newpipe.extractor)
             implementation(libs.sqldelight.android.driver)
         }
 

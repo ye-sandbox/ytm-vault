@@ -29,8 +29,13 @@ class ImmutableSyncEngine(
 ) {
     /**
      * Fetches the remote playlist [browseId] and applies an additive/tombstone diff locally.
+     * When [targetSyncMode] is provided, updates the playlist's sync mode before evaluating
+     * whether missing tracks should be enqueued for offline download.
      */
-    suspend fun syncPlaylist(browseId: String): SyncPlaylistBatchResult {
+    suspend fun syncPlaylist(
+        browseId: String,
+        targetSyncMode: SyncMode? = null,
+    ): SyncPlaylistBatchResult {
         val snapshot = mediaProvider.fetchPlaylist(browseId)
         val syncedAtIso = isoTimestampFormatter(nowProvider())
         val result =
@@ -40,9 +45,18 @@ class ImmutableSyncEngine(
                 idGenerator = idGenerator,
             )
 
+        if (targetSyncMode != null) {
+            repository.updatePlaylistSyncMode(
+                playlistId = result.playlistId,
+                syncMode = targetSyncMode,
+                nowIso = syncedAtIso,
+            )
+        }
+
         val playlist = repository.getPlaylistById(result.playlistId)
-        if (playlist?.syncMode == SyncMode.AUTO_OFFLINE) {
-            val tracks = repository.getPlaylistTracks(playlist.id)
+        val effectiveSyncMode = targetSyncMode ?: playlist?.syncMode
+        if (effectiveSyncMode == SyncMode.AUTO_OFFLINE) {
+            val tracks = repository.getPlaylistTracks(result.playlistId)
             tracks.forEach { track ->
                 if (track.localAudioPath == null && track.remoteStatus == RemoteStatus.AVAILABLE) {
                     repository.enqueueDownloadJob(

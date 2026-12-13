@@ -91,21 +91,7 @@ private fun buildShellActions(
                     viewModel.playerController.playQueue(queue, startIndex = index)
                 },
             ),
-        vault =
-            VaultScreenActions(
-                onSearchQueryChange = viewModel::updateVaultSearchQuery,
-                onSyncPlaylist = viewModel::syncPlaylistByBrowseId,
-                onDismissStatus = viewModel::dismissVaultStatusMessage,
-                onOpenPlaylist = viewModel::openPlaylist,
-                onClosePlaylist = viewModel::closePlaylist,
-                onPlayTracks = viewModel::playVaultTracks,
-                onEnqueueDownload = viewModel::enqueueTrackDownload,
-                onHealTrack = viewModel::healTrack,
-                onHealAllUnavailable = viewModel::healAllUnavailable,
-                onBindManualReplacement = viewModel::bindManualReplacement,
-                onRemoveTrackFromPlaylist = viewModel::removeTrackFromPlaylist,
-                onQueueMissingForPlaylist = viewModel::queueMissingForPlaylist,
-            ),
+        vault = buildVaultActions(viewModel),
         queue =
             QueueScreenActions(
                 onPauseAll = viewModel::pauseAllJobs,
@@ -127,6 +113,25 @@ private fun buildShellActions(
                 onSetSolidSurfaces = themeController::setSolidSurfaces,
                 onSetHighContrast = themeController::setHighContrast,
             ),
+    )
+
+private fun buildVaultActions(viewModel: VaultViewModel): VaultScreenActions =
+    VaultScreenActions(
+        onSearchQueryChange = viewModel::updateVaultSearchQuery,
+        onSyncPlaylist = viewModel::syncPlaylistByBrowseId,
+        onLoadAccountPlaylists = viewModel::loadAccountPlaylists,
+        onSyncAccountPlaylists = viewModel::syncSelectedAccountPlaylists,
+        onDismissStatus = viewModel::dismissVaultStatusMessage,
+        onOpenPlaylist = viewModel::openPlaylist,
+        onClosePlaylist = viewModel::closePlaylist,
+        onPlayTracks = viewModel::playVaultTracks,
+        onEnqueueDownload = viewModel::enqueueTrackDownload,
+        onHealTrack = viewModel::healTrack,
+        onHealAllUnavailable = viewModel::healAllUnavailable,
+        onBindManualReplacement = viewModel::bindManualReplacement,
+        onRemoveTrackFromPlaylist = viewModel::removeTrackFromPlaylist,
+        onQueueMissingForPlaylist = viewModel::queueMissingForPlaylist,
+        onTogglePlaylistSyncMode = viewModel::togglePlaylistSyncMode,
     )
 
 private fun buildSettingsActions(viewModel: VaultViewModel): SettingsScreenActions =

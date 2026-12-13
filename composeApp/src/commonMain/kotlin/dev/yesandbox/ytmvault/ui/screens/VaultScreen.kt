@@ -117,6 +117,12 @@ fun VaultScreen(
         VaultSyncSheet(
             isSyncing = uiState.isSyncingPlaylist,
             isExpandedLayout = isExpandedLayout,
+            isYouTubeAuthenticated = uiState.isYouTubeAuthenticated,
+            accountPlaylists = uiState.accountPlaylists,
+            isLoadingAccountPlaylists = uiState.isLoadingAccountPlaylists,
+            accountPlaylistsError = uiState.accountPlaylistsError,
+            onLoadAccountPlaylists = actions.onLoadAccountPlaylists,
+            onSyncAccountPlaylists = actions.onSyncAccountPlaylists,
             onSyncPlaylist = actions.onSyncPlaylist,
             onDismiss = { showSyncSheet = false },
         )

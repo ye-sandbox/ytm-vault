@@ -163,6 +163,44 @@ class InnerTubeYouTubeMediaProviderTest {
             assertEquals("https://fallback.example/audio.opus", stream.streamUrl)
         }
 
+    @Test
+    fun fetchAccountPlaylistsCallsBrowseWithAuthAndParsesPlaylists() =
+        runTest {
+            var capturedBody = ""
+            var capturedAuth = ""
+            val engine =
+                MockEngine { request ->
+                    capturedBody = (request.body as TextContent).text
+                    capturedAuth = request.headers[HttpHeaders.Authorization].orEmpty()
+                    respond(
+                        content = ACCOUNT_PLAYLISTS_JSON,
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                    )
+                }
+
+            val provider =
+                createProvider(
+                    engine = engine,
+                    session =
+                        YouTubeAuthSession(
+                            sapisid = "sapi-secret",
+                            authUser = "0",
+                            updatedAtIso = "2026-12-13T00:00:00Z",
+                        ),
+                )
+
+            val playlists = provider.fetchAccountPlaylists()
+            assertTrue(capturedBody.contains("\"browseId\":\"FEmusic_liked_playlists\""))
+            assertTrue(capturedAuth.startsWith("SAPISIDHASH "))
+            assertEquals(2, playlists.size)
+            assertEquals("VLLM", playlists[0].browseId)
+            assertEquals("Liked Music", playlists[0].title)
+            assertEquals("Auto playlist", playlists[0].subtitle)
+            assertEquals("VLPL_MY_LIST", playlists[1].browseId)
+            assertEquals("Roadtrip", playlists[1].title)
+        }
+
     private fun createProvider(
         engine: MockEngine,
         session: YouTubeAuthSession?,
@@ -348,6 +386,69 @@ class InnerTubeYouTubeMediaProviderTest {
                     "url": "https://rr1.googlevideo.com/videoplayback?itag=251"
                   }
                 ]
+              }
+            }
+            """.trimIndent()
+
+        val ACCOUNT_PLAYLISTS_JSON =
+            """
+            {
+              "contents": {
+                "singleColumnBrowseResultsRenderer": {
+                  "tabs": [
+                    {
+                      "tabRenderer": {
+                        "content": {
+                          "sectionListRenderer": {
+                            "contents": [
+                              {
+                                "gridRenderer": {
+                                  "items": [
+                                    {
+                                      "musicTwoRowItemRenderer": {
+                                        "title": { "runs": [{ "text": "New playlist" }] },
+                                        "navigationEndpoint": {
+                                          "createPlaylistEndpoint": {}
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "musicTwoRowItemRenderer": {
+                                        "title": { "runs": [{ "text": "Liked Music" }] },
+                                        "subtitle": { "runs": [{ "text": "Auto playlist" }] },
+                                        "navigationEndpoint": {
+                                          "browseEndpoint": { "browseId": "VLLM" }
+                                        },
+                                        "thumbnailRenderer": {
+                                          "musicThumbnailRenderer": {
+                                            "thumbnail": {
+                                              "thumbnails": [
+                                                { "url": "https://lh3.googleusercontent.com/liked.jpg" }
+                                              ]
+                                            }
+                                          }
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "musicTwoRowItemRenderer": {
+                                        "title": { "runs": [{ "text": "Roadtrip" }] },
+                                        "subtitle": { "runs": [{ "text": "Playlist • 18 songs" }] },
+                                        "navigationEndpoint": {
+                                          "browseEndpoint": { "browseId": "VLPL_MY_LIST" }
+                                        }
+                                      }
+                                    }
+                                  ]
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
               }
             }
             """.trimIndent()

@@ -11,6 +11,7 @@ import dev.yesandbox.ytmvault.domain.DownloadStatus
 import dev.yesandbox.ytmvault.domain.ListeningEvent
 import dev.yesandbox.ytmvault.domain.ListeningEventSource
 import dev.yesandbox.ytmvault.domain.Playlist
+import dev.yesandbox.ytmvault.domain.RemoteAccountPlaylist
 import dev.yesandbox.ytmvault.domain.RemoteStatus
 import dev.yesandbox.ytmvault.domain.RemoteTrack
 import dev.yesandbox.ytmvault.domain.SyncMode
@@ -23,6 +24,7 @@ import dev.yesandbox.ytmvault.scrobbler.LastFmSession
 import dev.yesandbox.ytmvault.scrobbler.LastFmSessionStore
 import dev.yesandbox.ytmvault.scrobbler.LastFmSessionVault
 import dev.yesandbox.ytmvault.sync.ImmutableSyncEngine
+import dev.yesandbox.ytmvault.ui.AccountPlaylistSelection
 import dev.yesandbox.ytmvault.ui.InsightsPeriod
 import dev.yesandbox.ytmvault.ui.VaultDestination
 import dev.yesandbox.ytmvault.ui.VaultExportFormat
@@ -193,6 +195,60 @@ class VaultViewModelTest {
             assertTrue(
                 viewModel.uiState.value.vaultStatusMessage
                     ?.contains("Synced:") == true,
+            )
+            testScope.cancel()
+        }
+
+    @Test
+    fun loadAccountPlaylistsAndSyncSelectedAccountPlaylists() =
+        runTest {
+            val testScope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
+            val repo = createSeededRepository()
+            val mediaProvider =
+                createFakeMediaProvider().apply {
+                    accountPlaylists =
+                        persistentListOf(
+                            RemoteAccountPlaylist(
+                                browseId = "VLLM",
+                                title = "Liked Music",
+                                subtitle = "Auto playlist",
+                            ),
+                            RemoteAccountPlaylist(
+                                browseId = "VLPL_CHILL",
+                                title = "Chill Mix",
+                                subtitle = "12 songs",
+                            ),
+                        )
+                }
+            val viewModel = createFullTestViewModel(repo, mediaProvider, testScope)
+
+            viewModel.handleYouTubeLoginResult(
+                YouTubeLoginResult.Success(
+                    session =
+                        YouTubeAuthSession(
+                            sapisid = "abc123",
+                            hsid = "xyz",
+                            authUser = "0",
+                            updatedAtIso = "2026-12-13T00:00:00Z",
+                        ),
+                ),
+            )
+            advanceUntilIdle()
+
+            viewModel.loadAccountPlaylists()
+            advanceUntilIdle()
+            assertEquals(2, viewModel.uiState.value.accountPlaylists.size)
+
+            viewModel.syncSelectedAccountPlaylists(
+                listOf(
+                    AccountPlaylistSelection(browseId = "VLLM", downloadOffline = true),
+                    AccountPlaylistSelection(browseId = "VLPL_CHILL", downloadOffline = false),
+                ),
+            )
+            advanceUntilIdle()
+            assertTrue(
+                viewModel.uiState.value.vaultStatusMessage
+                    ?.contains("Synced 2 playlist(s)") == true,
             )
             testScope.cancel()
         }

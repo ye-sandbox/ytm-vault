@@ -1,6 +1,7 @@
 package dev.yesandbox.ytmvault.domain
 
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
 
 /**
  * Upstream track metadata returned by a media provider adapter.
@@ -12,6 +13,16 @@ data class RemoteTrack(
     val album: String?,
     val durationSec: Int,
     val thumbnailUrl: String?,
+)
+
+/**
+ * Upstream account playlist summary returned from the authenticated YouTube Music library.
+ */
+data class RemoteAccountPlaylist(
+    val browseId: String,
+    val title: String,
+    val subtitle: String? = null,
+    val thumbnailUrl: String? = null,
 )
 
 /**
@@ -43,6 +54,8 @@ interface YouTubeMediaProvider {
         query: String,
         limit: Int = 20,
     ): ImmutableList<RemoteTrack>
+
+    suspend fun fetchAccountPlaylists(): ImmutableList<RemoteAccountPlaylist> = persistentListOf()
 
     suspend fun fetchPlaylist(browseId: String): RemotePlaylistSnapshot
 

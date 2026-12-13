@@ -11,6 +11,7 @@ import dev.yesandbox.ytmvault.domain.ListeningTimestamp
 import dev.yesandbox.ytmvault.domain.PendingScrobble
 import dev.yesandbox.ytmvault.domain.Playlist
 import dev.yesandbox.ytmvault.domain.PlaylistItem
+import dev.yesandbox.ytmvault.domain.RemoteAccountPlaylist
 import dev.yesandbox.ytmvault.domain.RemotePlaylistSnapshot
 import dev.yesandbox.ytmvault.domain.RemoteStatus
 import dev.yesandbox.ytmvault.domain.RemoteTrack
@@ -93,6 +94,8 @@ internal class FakeAudioPlayer : AudioPlayer {
 
 internal class FakeMediaProvider : YouTubeMediaProvider {
     var searchResults: ImmutableList<RemoteTrack> = persistentListOf()
+    var accountPlaylists: ImmutableList<RemoteAccountPlaylist> = persistentListOf()
+    var accountPlaylistsError: Throwable? = null
     var resolvedStream: AudioStream? = null
     var remoteSnapshot: RemotePlaylistSnapshot? = null
 
@@ -100,6 +103,11 @@ internal class FakeMediaProvider : YouTubeMediaProvider {
         query: String,
         limit: Int,
     ): ImmutableList<RemoteTrack> = searchResults
+
+    override suspend fun fetchAccountPlaylists(): ImmutableList<RemoteAccountPlaylist> {
+        accountPlaylistsError?.let { throw it }
+        return accountPlaylists
+    }
 
     override suspend fun fetchPlaylist(browseId: String): RemotePlaylistSnapshot =
         remoteSnapshot ?: RemotePlaylistSnapshot(
@@ -164,6 +172,17 @@ internal class InMemoryVaultRepository : VaultRepository {
 
     override suspend fun getPlaylistsBySyncMode(syncMode: SyncMode): ImmutableList<Playlist> =
         playlists.filter { it.syncMode == syncMode }.toImmutableList()
+
+    override suspend fun updatePlaylistSyncMode(
+        playlistId: String,
+        syncMode: SyncMode,
+        nowIso: String,
+    ) {
+        val index = playlists.indexOfFirst { it.id == playlistId }
+        if (index >= 0) {
+            playlists[index] = playlists[index].copy(syncMode = syncMode)
+        }
+    }
 
     override suspend fun getPlaylistTracks(playlistId: String): ImmutableList<Track> = tracks.toImmutableList()
 

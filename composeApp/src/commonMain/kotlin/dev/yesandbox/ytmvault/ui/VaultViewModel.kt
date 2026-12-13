@@ -21,6 +21,7 @@ import dev.yesandbox.ytmvault.domain.ListeningEvent
 import dev.yesandbox.ytmvault.domain.ListeningStreaks
 import dev.yesandbox.ytmvault.domain.ListeningSummary
 import dev.yesandbox.ytmvault.domain.Playlist
+import dev.yesandbox.ytmvault.domain.RemoteAccountPlaylist
 import dev.yesandbox.ytmvault.domain.RemoteStatus
 import dev.yesandbox.ytmvault.domain.RemoteTrack
 import dev.yesandbox.ytmvault.domain.Track
@@ -109,6 +110,9 @@ data class VaultUiState(
     val vaultSearchQuery: String = "",
     val vaultSearchResults: ImmutableList<Track> = persistentListOf(),
     val isSyncingPlaylist: Boolean = false,
+    val accountPlaylists: ImmutableList<RemoteAccountPlaylist> = persistentListOf(),
+    val isLoadingAccountPlaylists: Boolean = false,
+    val accountPlaylistsError: String? = null,
     val vaultStatusMessage: String? = null,
     val isYouTubeAuthenticated: Boolean = false,
     val youTubeAuthUser: String? = null,
@@ -284,6 +288,36 @@ class VaultViewModel(
                     .getOrElse { persistentListOf() }
             _uiState.update { it.copy(vaultSearchResults = results) }
         }
+    }
+
+    private val accountSyncCoordinator: VaultAccountSyncCoordinator by lazy {
+        VaultAccountSyncCoordinator(
+            uiState = _uiState,
+            mediaProvider = mediaProvider,
+            syncEngine = syncEngine,
+            repository = repository,
+            callbacks =
+                VaultAccountSyncCallbacks(
+                    onRefreshState = {
+                        refreshVault()
+                        refreshQueue()
+                    },
+                    onQueueMissingForPlaylist = ::queueMissingForPlaylist,
+                    onRecordError = ::recordDiagnosticError,
+                ),
+        )
+    }
+
+    fun loadAccountPlaylists() {
+        scope.launch { accountSyncCoordinator.loadAccountPlaylists() }
+    }
+
+    fun syncSelectedAccountPlaylists(selections: List<AccountPlaylistSelection>) {
+        scope.launch { accountSyncCoordinator.syncSelectedAccountPlaylists(selections) }
+    }
+
+    fun togglePlaylistSyncMode(playlistId: String) {
+        scope.launch { accountSyncCoordinator.togglePlaylistSyncMode(playlistId) }
     }
 
     fun syncPlaylistByBrowseId(browseId: String) {

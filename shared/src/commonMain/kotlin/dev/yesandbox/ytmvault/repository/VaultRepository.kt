@@ -78,6 +78,12 @@ interface VaultRepository {
 
     suspend fun getPlaylistsBySyncMode(syncMode: SyncMode): ImmutableList<Playlist>
 
+    suspend fun updatePlaylistSyncMode(
+        playlistId: String,
+        syncMode: SyncMode,
+        nowIso: String,
+    )
+
     suspend fun getPlaylistTracks(playlistId: String): ImmutableList<Track>
 
     suspend fun getPlaylistItems(
@@ -269,6 +275,22 @@ class SqlDelightVaultRepository(
             .executeAsList()
             .map { it.toDomain() }
             .toImmutableList()
+
+    override suspend fun updatePlaylistSyncMode(
+        playlistId: String,
+        syncMode: SyncMode,
+        nowIso: String,
+    ) {
+        session.writeImmediate {
+            val existing = selectPlaylistById(playlistId).executeAsOneOrNull() ?: return@writeImmediate
+            updatePlaylistSyncPolicy(
+                sync_mode = syncMode.name,
+                auto_heal_enabled = existing.auto_heal_enabled,
+                updated_at = nowIso,
+                id = playlistId,
+            )
+        }
+    }
 
     override suspend fun getPlaylistTracks(playlistId: String): ImmutableList<Track> =
         queries

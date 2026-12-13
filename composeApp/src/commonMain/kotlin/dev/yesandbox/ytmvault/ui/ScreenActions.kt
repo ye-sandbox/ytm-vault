@@ -65,12 +65,23 @@ data class FullPlayerActions(
 )
 
 /**
+ * User selection for an account playlist to sync and whether to auto-download it offline.
+ */
+@Immutable
+data class AccountPlaylistSelection(
+    val browseId: String,
+    val downloadOffline: Boolean,
+)
+
+/**
  * Grouped user actions for the Vault overview and playlist detail screens.
  */
 @Immutable
 data class VaultScreenActions(
     val onSearchQueryChange: (String) -> Unit,
     val onSyncPlaylist: (String) -> Unit,
+    val onLoadAccountPlaylists: () -> Unit = {},
+    val onSyncAccountPlaylists: (List<AccountPlaylistSelection>) -> Unit = {},
     val onDismissStatus: () -> Unit,
     val onOpenPlaylist: (Playlist) -> Unit,
     val onClosePlaylist: () -> Unit,

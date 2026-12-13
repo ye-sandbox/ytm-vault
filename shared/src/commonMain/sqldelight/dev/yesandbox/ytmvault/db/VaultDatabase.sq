@@ -54,29 +54,30 @@ CREATE TABLE download_jobs (
     updated_at TEXT NOT NULL
 );
 
-CREATE VIRTUAL TABLE tracks_fts USING fts5(
-    video_id UNINDEXED,
+CREATE VIRTUAL TABLE tracks_fts USING fts4(
+    video_id,
     title,
     artists_json,
     album,
     content='tracks',
-    content_rowid='rowid'
+    notindexed=video_id
 );
 
 CREATE TRIGGER tracks_fts_insert AFTER INSERT ON tracks BEGIN
-    INSERT INTO tracks_fts(rowid, video_id, title, artists_json, album)
+    INSERT INTO tracks_fts(docid, video_id, title, artists_json, album)
     VALUES (new.rowid, new.video_id, new.title, new.artists_json, new.album);
 END;
 
-CREATE TRIGGER tracks_fts_delete AFTER DELETE ON tracks BEGIN
-    INSERT INTO tracks_fts(tracks_fts, rowid, video_id, title, artists_json, album)
-    VALUES ('delete', old.rowid, old.video_id, old.title, old.artists_json, old.album);
+CREATE TRIGGER tracks_fts_delete BEFORE DELETE ON tracks BEGIN
+    DELETE FROM tracks_fts WHERE docid = old.rowid;
+END;
+
+CREATE TRIGGER tracks_fts_before_update BEFORE UPDATE ON tracks BEGIN
+    DELETE FROM tracks_fts WHERE docid = old.rowid;
 END;
 
 CREATE TRIGGER tracks_fts_update AFTER UPDATE ON tracks BEGIN
-    INSERT INTO tracks_fts(tracks_fts, rowid, video_id, title, artists_json, album)
-    VALUES ('delete', old.rowid, old.video_id, old.title, old.artists_json, old.album);
-    INSERT INTO tracks_fts(rowid, video_id, title, artists_json, album)
+    INSERT INTO tracks_fts(docid, video_id, title, artists_json, album)
     VALUES (new.rowid, new.video_id, new.title, new.artists_json, new.album);
 END;
 

@@ -30,6 +30,8 @@ class InnerTubeYouTubeMediaProvider(
         limit: Int,
     ): ImmutableList<RemoteTrack> = innerTubeClient.searchTracks(query = query, limit = limit)
 
+    override suspend fun fetchAccountPlaylists() = innerTubeClient.fetchAccountPlaylists()
+
     override suspend fun fetchPlaylist(browseId: String): RemotePlaylistSnapshot {
         val snapshot = innerTubeClient.fetchPlaylist(browseId)
         return snapshot
