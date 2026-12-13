@@ -21,6 +21,7 @@ import dev.yesandbox.ytmvault.theme.LocalVaultThemeChromeConfig
 import dev.yesandbox.ytmvault.theme.VaultMotion
 import dev.yesandbox.ytmvault.theme.VaultTheme
 import dev.yesandbox.ytmvault.theme.VaultThemeController
+import dev.yesandbox.ytmvault.theme.VaultThemePreferences
 import dev.yesandbox.ytmvault.theme.VaultThemePreferencesStore
 import dev.yesandbox.ytmvault.ui.ExploreScreenActions
 import dev.yesandbox.ytmvault.ui.InsightsScreenActions
@@ -61,6 +62,7 @@ fun YtmVaultApp(
     viewModel: VaultViewModel = koinInject(),
     initialDestination: VaultDestination? = null,
     initialSourceFilter: InsightsSourceFilter? = null,
+    onThemePreferencesChange: ((VaultThemePreferences) -> Unit)? = null,
 ) {
     LaunchedEffect(initialDestination, initialSourceFilter) {
         if (initialSourceFilter != null) {
@@ -85,6 +87,9 @@ fun YtmVaultApp(
             VaultThemeController(store = themeStore, scope = themeScope)
         }
     val themePrefs by themeController.state.collectAsStateWithLifecycle()
+    LaunchedEffect(themePrefs, onThemePreferencesChange) {
+        onThemePreferencesChange?.invoke(themePrefs)
+    }
     val actions = remember(viewModel, themeController) { buildShellActions(viewModel, themeController) }
 
     VaultTheme(preferences = themePrefs) {

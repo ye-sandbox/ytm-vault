@@ -1,5 +1,9 @@
 package dev.yesandbox.ytmvault
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
@@ -15,6 +19,8 @@ import dev.yesandbox.ytmvault.di.sharedModule
 import dev.yesandbox.ytmvault.diagnostics.DiagnosticEventInput
 import dev.yesandbox.ytmvault.diagnostics.DiagnosticLogger
 import dev.yesandbox.ytmvault.diagnostics.DiagnosticStage
+import dev.yesandbox.ytmvault.theme.VaultThemePreferences
+import dev.yesandbox.ytmvault.ui.rememberThemedDesktopWindowIcon
 import kotlinx.coroutines.CoroutineScope
 import org.koin.core.context.GlobalContext
 import org.koin.core.context.startKoin
@@ -47,12 +53,17 @@ fun main() {
         }
     }
     application {
+        var windowThemePrefs by remember { mutableStateOf(VaultThemePreferences()) }
+        val windowIcon = rememberThemedDesktopWindowIcon(windowThemePrefs)
         Window(
             onCloseRequest = ::exitApplication,
             title = "ytm-vault",
+            icon = windowIcon,
             state = rememberWindowState(width = 1080.dp, height = 740.dp),
         ) {
-            YtmVaultApp()
+            YtmVaultApp(
+                onThemePreferencesChange = { windowThemePrefs = it },
+            )
         }
     }
 }

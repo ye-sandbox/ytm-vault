@@ -40,9 +40,8 @@ import dev.yesandbox.ytmvault.theme.VaultThemePreferences
 import dev.yesandbox.ytmvault.theme.buildVaultPaletteBundle
 import dev.yesandbox.ytmvault.theme.oklch
 import dev.yesandbox.ytmvault.theme.vaultTactilePress
+import dev.yesandbox.ytmvault.ui.components.VaultAppIcon
 import dev.yesandbox.ytmvault.ui.components.VaultBadgeTone
-import dev.yesandbox.ytmvault.ui.components.VaultIcon
-import dev.yesandbox.ytmvault.ui.components.VaultIconGlyph
 import dev.yesandbox.ytmvault.ui.components.VaultStatusBadge
 import org.jetbrains.compose.resources.stringResource
 import ytm_vault.composeapp.generated.resources.Res
@@ -91,21 +90,18 @@ fun LiveThemeMiniPreviewStrip(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.weight(1f),
                 ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
+                    VaultAppIcon(
+                        size = 42.dp,
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        foregroundColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        accentColor = MaterialTheme.colorScheme.primary,
                         modifier =
-                            Modifier
-                                .size(42.dp)
-                                .clip(RoundedCornerShape(chrome.artworkRadius))
-                                .background(MaterialTheme.colorScheme.secondaryContainer)
-                                .border(
-                                    chrome.borderWidth,
-                                    MaterialTheme.colorScheme.primary,
-                                    RoundedCornerShape(chrome.artworkRadius),
-                                ),
-                    ) {
-                        VaultIcon(VaultIconGlyph.VAULT, null, tint = MaterialTheme.colorScheme.primary, size = 20.dp)
-                    }
+                            Modifier.border(
+                                chrome.borderWidth,
+                                MaterialTheme.colorScheme.primary,
+                                RoundedCornerShape(9.dp),
+                            ),
+                    )
                     Column {
                         Text(
                             stringResource(Res.string.settings_appearance_preview_title),

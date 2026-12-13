@@ -47,6 +47,7 @@ import dev.yesandbox.ytmvault.ui.VaultDestination
 import dev.yesandbox.ytmvault.ui.VaultShellActions
 import dev.yesandbox.ytmvault.ui.VaultUiState
 import dev.yesandbox.ytmvault.ui.components.TrackArtworkThumb
+import dev.yesandbox.ytmvault.ui.components.VaultAppIcon
 import dev.yesandbox.ytmvault.ui.components.VaultFrostedChrome
 import dev.yesandbox.ytmvault.ui.components.VaultIcon
 import dev.yesandbox.ytmvault.ui.components.VaultIconGlyph
@@ -112,11 +113,9 @@ fun CompactVaultShell(
                             .statusBarsPadding()
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                 ) {
-                    VaultIcon(
-                        glyph = VaultIconGlyph.VAULT,
+                    VaultAppIcon(
+                        size = 28.dp,
                         contentDescription = stringResource(Res.string.cd_brand_mark),
-                        tint = MaterialTheme.colorScheme.primary,
-                        size = 24.dp,
                     )
                     Spacer(Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
@@ -277,11 +276,9 @@ fun ExpandedVaultShell(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                 ) {
-                    VaultIcon(
-                        glyph = VaultIconGlyph.VAULT,
+                    VaultAppIcon(
+                        size = 28.dp,
                         contentDescription = stringResource(Res.string.cd_brand_mark),
-                        tint = MaterialTheme.colorScheme.primary,
-                        size = 24.dp,
                     )
                     Text(
                         text = stringResource(Res.string.app_name),
