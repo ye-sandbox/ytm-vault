@@ -16,11 +16,18 @@ import dev.yesandbox.ytmvault.diagnostics.NoOpDiagnosticLogger
 import dev.yesandbox.ytmvault.domain.AlbumPlayStat
 import dev.yesandbox.ytmvault.domain.AnalyticsPeriod
 import dev.yesandbox.ytmvault.domain.ArtistPlayStat
+import dev.yesandbox.ytmvault.domain.DailyPlayBucket
+import dev.yesandbox.ytmvault.domain.DecadeStat
+import dev.yesandbox.ytmvault.domain.DiscoveryMetrics
 import dev.yesandbox.ytmvault.domain.DownloadJob
+import dev.yesandbox.ytmvault.domain.GenreStat
+import dev.yesandbox.ytmvault.domain.InsightsSourceFilter
 import dev.yesandbox.ytmvault.domain.ListeningClock
 import dev.yesandbox.ytmvault.domain.ListeningEvent
+import dev.yesandbox.ytmvault.domain.ListeningFingerprint
 import dev.yesandbox.ytmvault.domain.ListeningStreaks
 import dev.yesandbox.ytmvault.domain.ListeningSummary
+import dev.yesandbox.ytmvault.domain.PeriodDeltaMetrics
 import dev.yesandbox.ytmvault.domain.Playlist
 import dev.yesandbox.ytmvault.domain.RemoteAccountPlaylist
 import dev.yesandbox.ytmvault.domain.RemoteStatus
@@ -177,6 +184,7 @@ data class VaultUiState(
     val isPeerSyncing: Boolean = false,
     val peerSyncStatus: String? = null,
     val insightsPeriod: InsightsPeriod = InsightsPeriod.LAST_7D,
+    val insightsSourceFilter: InsightsSourceFilter = InsightsSourceFilter.ALL_SOURCES,
     val listeningSummary: ListeningSummary = ListeningSummary(0L, 0L, 0L, 0L),
     val topArtists: ImmutableList<ArtistPlayStat> = persistentListOf(),
     val topTracks: ImmutableList<TrackPlayStat> = persistentListOf(),
@@ -184,6 +192,12 @@ data class VaultUiState(
     val recentPlays: ImmutableList<ListeningEvent> = persistentListOf(),
     val listeningStreaks: ListeningStreaks = ListeningStreaks(0, 0, 0),
     val listeningClock: ListeningClock = ListeningClock(persistentListOf(), persistentListOf(), null, null),
+    val insightsDeltaMetrics: PeriodDeltaMetrics? = null,
+    val insightsDailySeries: ImmutableList<DailyPlayBucket> = persistentListOf(),
+    val insightsDiscovery: DiscoveryMetrics? = null,
+    val insightsTopGenres: ImmutableList<GenreStat> = persistentListOf(),
+    val insightsDecades: ImmutableList<DecadeStat> = persistentListOf(),
+    val insightsFingerprint: ListeningFingerprint? = null,
     val diagnosticEntryCount: Int = 0,
     val diagnosticsStatusMessage: String? = null,
     val lyricsState: LyricsUiState = LyricsUiState(),
@@ -684,14 +698,22 @@ class VaultViewModel(
         refreshInsights()
     }
 
+    fun selectInsightsSourceFilter(filter: InsightsSourceFilter) {
+        _uiState.update { it.copy(insightsSourceFilter = filter) }
+        refreshInsights()
+    }
+
     fun refreshInsights() {
-        val period = _uiState.value.insightsPeriod.toAnalyticsPeriod()
+        val state = _uiState.value
+        val period = state.insightsPeriod.toAnalyticsPeriod()
+        val sourceFilter = state.insightsSourceFilter
         scope.launch {
             val snapshot =
                 analyticsEngine.loadSnapshot(
                     period = period,
                     limit = INSIGHTS_LIMIT,
                     recentLimit = RECENT_PLAYS_LIMIT,
+                    sourceFilter = sourceFilter,
                 )
             _uiState.update {
                 it.copy(
@@ -702,6 +724,12 @@ class VaultViewModel(
                     recentPlays = snapshot.recentTracks,
                     listeningStreaks = snapshot.streaks,
                     listeningClock = snapshot.listeningClock,
+                    insightsDeltaMetrics = snapshot.deltaMetrics,
+                    insightsDailySeries = snapshot.dailyPlaySeries,
+                    insightsDiscovery = snapshot.discoveryMetrics,
+                    insightsTopGenres = snapshot.topGenres,
+                    insightsDecades = snapshot.decades,
+                    insightsFingerprint = snapshot.fingerprint,
                 )
             }
         }

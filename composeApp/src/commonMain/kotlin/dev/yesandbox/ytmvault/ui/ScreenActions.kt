@@ -3,6 +3,7 @@ package dev.yesandbox.ytmvault.ui
 import androidx.compose.runtime.Immutable
 import dev.yesandbox.ytmvault.auth.YouTubeLoginResult
 import dev.yesandbox.ytmvault.automation.AutomationRules
+import dev.yesandbox.ytmvault.domain.InsightsSourceFilter
 import dev.yesandbox.ytmvault.domain.Playlist
 import dev.yesandbox.ytmvault.domain.RemoteTrack
 import dev.yesandbox.ytmvault.domain.Track
@@ -31,6 +32,7 @@ data class VaultShellActions(
     val onSelectDestination: (VaultDestination) -> Unit,
     val onSetFullPlayerOpen: (Boolean) -> Unit,
     val onSelectInsightsPeriod: (InsightsPeriod) -> Unit,
+    val onSelectInsightsSourceFilter: (InsightsSourceFilter) -> Unit = {},
     val onUpdateExploreQuery: (String) -> Unit,
     val onSearchExplore: () -> Unit,
     val onPlayRemoteTrack: (RemoteTrack) -> Unit,

@@ -5,8 +5,11 @@ import dev.yesandbox.ytmvault.db.VaultDatabaseQueries
 import dev.yesandbox.ytmvault.db.VaultDatabaseSession
 import dev.yesandbox.ytmvault.domain.AlbumPlayStat
 import dev.yesandbox.ytmvault.domain.ArtistPlayStat
+import dev.yesandbox.ytmvault.domain.DecadeStat
 import dev.yesandbox.ytmvault.domain.DownloadJob
 import dev.yesandbox.ytmvault.domain.DownloadStatus
+import dev.yesandbox.ytmvault.domain.GenreStat
+import dev.yesandbox.ytmvault.domain.InsightsSourceFilter
 import dev.yesandbox.ytmvault.domain.ListeningEvent
 import dev.yesandbox.ytmvault.domain.ListeningEventSource
 import dev.yesandbox.ytmvault.domain.ListeningSummary
@@ -210,40 +213,83 @@ interface VaultRepository {
     suspend fun getRecentListeningEvents(
         limit: Int,
         offset: Int = 0,
+        sourceFilter: InsightsSourceFilter = InsightsSourceFilter.ALL_SOURCES,
     ): ImmutableList<ListeningEvent>
 
     suspend fun getListeningSummary(
         fromIso: String,
         toIso: String,
+        sourceFilter: InsightsSourceFilter = InsightsSourceFilter.ALL_SOURCES,
     ): ListeningSummary
+
+    suspend fun getUniqueAlbumsCount(
+        fromIso: String,
+        toIso: String,
+        sourceFilter: InsightsSourceFilter = InsightsSourceFilter.ALL_SOURCES,
+    ): Long
 
     suspend fun getTopArtists(
         fromIso: String,
         toIso: String,
         limit: Int = 20,
+        sourceFilter: InsightsSourceFilter = InsightsSourceFilter.ALL_SOURCES,
     ): ImmutableList<ArtistPlayStat>
 
     suspend fun getTopTracks(
         fromIso: String,
         toIso: String,
         limit: Int = 20,
+        sourceFilter: InsightsSourceFilter = InsightsSourceFilter.ALL_SOURCES,
     ): ImmutableList<TrackPlayStat>
 
     suspend fun getTopAlbums(
         fromIso: String,
         toIso: String,
         limit: Int = 20,
+        sourceFilter: InsightsSourceFilter = InsightsSourceFilter.ALL_SOURCES,
     ): ImmutableList<AlbumPlayStat>
 
     suspend fun getListeningTimestamps(
         fromIso: String,
         toIso: String,
+        sourceFilter: InsightsSourceFilter = InsightsSourceFilter.ALL_SOURCES,
     ): ImmutableList<ListeningTimestamp>
 
     suspend fun getListeningEventsBetween(
         fromIso: String,
         toIso: String,
+        sourceFilter: InsightsSourceFilter = InsightsSourceFilter.ALL_SOURCES,
     ): ImmutableList<ListeningEvent>
+
+    suspend fun getKnownArtistsBefore(
+        beforeIso: String,
+        sourceFilter: InsightsSourceFilter = InsightsSourceFilter.ALL_SOURCES,
+    ): Set<String>
+
+    suspend fun getKnownAlbumsBefore(
+        beforeIso: String,
+        sourceFilter: InsightsSourceFilter = InsightsSourceFilter.ALL_SOURCES,
+    ): Set<Pair<String, String>>
+
+    suspend fun getKnownTracksBefore(
+        beforeIso: String,
+        sourceFilter: InsightsSourceFilter = InsightsSourceFilter.ALL_SOURCES,
+    ): Set<Pair<String, String>>
+
+    suspend fun getGenreStats(
+        fromIso: String,
+        toIso: String,
+        limit: Int = 10,
+        sourceFilter: InsightsSourceFilter = InsightsSourceFilter.ALL_SOURCES,
+    ): ImmutableList<GenreStat>
+
+    suspend fun getDecadeStats(
+        fromIso: String,
+        toIso: String,
+        sourceFilter: InsightsSourceFilter = InsightsSourceFilter.ALL_SOURCES,
+    ): ImmutableList<DecadeStat>
+
+    suspend fun getTrackCoversByVideoIds(videoIds: Collection<String>): Map<String, String>
 
     suspend fun importListeningEventsBatch(
         events: List<ListeningEvent>,
@@ -651,7 +697,9 @@ class SqlDelightVaultRepository(
                 played_at = event.playedAt,
                 created_at = createdAtIso,
             )
-            if (event.source != ListeningEventSource.LASTFM_IMPORT) {
+            if (event.source != ListeningEventSource.LASTFM_IMPORT &&
+                event.source != ListeningEventSource.LISTENBRAINZ_IMPORT
+            ) {
                 enqueueScrobbleIfEventExists(
                     id = "scrobble_${event.id}",
                     listening_event_id = event.id,
@@ -668,12 +716,15 @@ class SqlDelightVaultRepository(
         }
     }
 
+    private fun InsightsSourceFilter.sqlNames(): List<String> = includedSources().map { it.name }
+
     override suspend fun getRecentListeningEvents(
         limit: Int,
         offset: Int,
+        sourceFilter: InsightsSourceFilter,
     ): ImmutableList<ListeningEvent> =
         queries
-            .selectRecentListeningEvents(limit.toLong(), offset.toLong())
+            .selectRecentListeningEventsFiltered(sourceFilter.sqlNames(), limit.toLong(), offset.toLong())
             .executeAsList()
             .map { it.toDomain() }
             .toImmutableList()
@@ -681,19 +732,30 @@ class SqlDelightVaultRepository(
     override suspend fun getListeningSummary(
         fromIso: String,
         toIso: String,
+        sourceFilter: InsightsSourceFilter,
     ): ListeningSummary =
         queries
-            .selectListeningSummaryBetween(fromIso, toIso)
+            .selectListeningSummaryFilteredBetween(sourceFilter.sqlNames(), fromIso, toIso)
             .executeAsOne()
             .toDomain()
+
+    override suspend fun getUniqueAlbumsCount(
+        fromIso: String,
+        toIso: String,
+        sourceFilter: InsightsSourceFilter,
+    ): Long =
+        queries
+            .selectUniqueAlbumsCountFilteredBetween(sourceFilter.sqlNames(), fromIso, toIso)
+            .executeAsOne()
 
     override suspend fun getTopArtists(
         fromIso: String,
         toIso: String,
         limit: Int,
+        sourceFilter: InsightsSourceFilter,
     ): ImmutableList<ArtistPlayStat> =
         queries
-            .selectTopArtistsBetween(fromIso, toIso, limit.toLong())
+            .selectTopArtistsFilteredBetween(sourceFilter.sqlNames(), fromIso, toIso, limit.toLong())
             .executeAsList()
             .map { it.toDomain() }
             .toImmutableList()
@@ -702,9 +764,10 @@ class SqlDelightVaultRepository(
         fromIso: String,
         toIso: String,
         limit: Int,
+        sourceFilter: InsightsSourceFilter,
     ): ImmutableList<TrackPlayStat> =
         queries
-            .selectTopTracksBetween(fromIso, toIso, limit.toLong())
+            .selectTopTracksFilteredBetween(sourceFilter.sqlNames(), fromIso, toIso, limit.toLong())
             .executeAsList()
             .map { it.toDomain() }
             .toImmutableList()
@@ -713,9 +776,10 @@ class SqlDelightVaultRepository(
         fromIso: String,
         toIso: String,
         limit: Int,
+        sourceFilter: InsightsSourceFilter,
     ): ImmutableList<AlbumPlayStat> =
         queries
-            .selectTopAlbumsBetween(fromIso, toIso, limit.toLong())
+            .selectTopAlbumsFilteredBetween(sourceFilter.sqlNames(), fromIso, toIso, limit.toLong())
             .executeAsList()
             .map { it.toDomain() }
             .toImmutableList()
@@ -723,9 +787,10 @@ class SqlDelightVaultRepository(
     override suspend fun getListeningTimestamps(
         fromIso: String,
         toIso: String,
+        sourceFilter: InsightsSourceFilter,
     ): ImmutableList<ListeningTimestamp> =
         queries
-            .selectListeningTimestampsBetween(fromIso, toIso)
+            .selectListeningTimestampsFilteredBetween(sourceFilter.sqlNames(), fromIso, toIso)
             .executeAsList()
             .map { it.toDomain() }
             .toImmutableList()
@@ -733,12 +798,77 @@ class SqlDelightVaultRepository(
     override suspend fun getListeningEventsBetween(
         fromIso: String,
         toIso: String,
+        sourceFilter: InsightsSourceFilter,
     ): ImmutableList<ListeningEvent> =
         queries
-            .selectListeningEventsBetween(fromIso, toIso)
+            .selectListeningEventsFilteredBetween(sourceFilter.sqlNames(), fromIso, toIso)
             .executeAsList()
             .map { it.toDomain() }
             .toImmutableList()
+
+    override suspend fun getKnownArtistsBefore(
+        beforeIso: String,
+        sourceFilter: InsightsSourceFilter,
+    ): Set<String> =
+        queries
+            .selectKnownArtistsBefore(sourceFilter.sqlNames(), beforeIso)
+            .executeAsList()
+            .toSet()
+
+    override suspend fun getKnownAlbumsBefore(
+        beforeIso: String,
+        sourceFilter: InsightsSourceFilter,
+    ): Set<Pair<String, String>> =
+        queries
+            .selectKnownAlbumsBefore(sourceFilter.sqlNames(), beforeIso)
+            .executeAsList()
+            .map { row -> row.artist_name to row.album_title }
+            .toSet()
+
+    override suspend fun getKnownTracksBefore(
+        beforeIso: String,
+        sourceFilter: InsightsSourceFilter,
+    ): Set<Pair<String, String>> =
+        queries
+            .selectKnownTracksBefore(sourceFilter.sqlNames(), beforeIso)
+            .executeAsList()
+            .map { it.artist_name to it.track_title }
+            .toSet()
+
+    override suspend fun getGenreStats(
+        fromIso: String,
+        toIso: String,
+        limit: Int,
+        sourceFilter: InsightsSourceFilter,
+    ): ImmutableList<GenreStat> =
+        queries
+            .selectGenreStatsFilteredBetween(sourceFilter.sqlNames(), fromIso, toIso, limit.toLong())
+            .executeAsList()
+            .map { it.toDomain() }
+            .toImmutableList()
+
+    override suspend fun getDecadeStats(
+        fromIso: String,
+        toIso: String,
+        sourceFilter: InsightsSourceFilter,
+    ): ImmutableList<DecadeStat> =
+        queries
+            .selectDecadeStatsFilteredBetween(sourceFilter.sqlNames(), fromIso, toIso)
+            .executeAsList()
+            .mapNotNull { it.toDomain() }
+            .toImmutableList()
+
+    override suspend fun getTrackCoversByVideoIds(videoIds: Collection<String>): Map<String, String> {
+        val ids = videoIds.distinct()
+        if (ids.isEmpty()) return emptyMap()
+        return ids
+            .chunked(MAX_BATCH_SIZE)
+            .flatMap { chunk ->
+                queries.selectTrackCoversByVideoIds(chunk).executeAsList()
+            }.mapNotNull { row ->
+                row.cover_url?.let { row.video_id to it }
+            }.toMap()
+    }
 
     override suspend fun importListeningEventsBatch(
         events: List<ListeningEvent>,

@@ -83,6 +83,7 @@ private fun RecentPlayLedgerRow(event: ListeningEvent) {
             ListeningEventSource.LOCAL_VAULT -> "VAULTED" to VaultBadgeTone.VAULTED
             ListeningEventSource.STREAM -> "STREAM" to VaultBadgeTone.NEUTRAL
             ListeningEventSource.LASTFM_IMPORT -> "LAST.FM" to VaultBadgeTone.INFO
+            ListeningEventSource.LISTENBRAINZ_IMPORT -> "LISTENBRAINZ" to VaultBadgeTone.INFO
         }
     val subtitle =
         if (!event.albumTitle.isNullOrBlank()) {

@@ -73,6 +73,7 @@ private fun buildShellActions(
         onSelectDestination = viewModel::selectDestination,
         onSetFullPlayerOpen = viewModel::setFullPlayerOpen,
         onSelectInsightsPeriod = viewModel::selectInsightsPeriod,
+        onSelectInsightsSourceFilter = viewModel::selectInsightsSourceFilter,
         onUpdateExploreQuery = viewModel::updateExploreQuery,
         onSearchExplore = viewModel::searchExplore,
         onPlayRemoteTrack = viewModel::playRemoteTrack,
@@ -252,6 +253,7 @@ private fun VaultDestinationHost(
                 uiState = uiState,
                 bottomPadding = bottomPadding,
                 onSelectPeriod = actions.onSelectInsightsPeriod,
+                onSelectSourceFilter = actions.onSelectInsightsSourceFilter,
                 isExpandedLayout = isExpandedLayout,
             )
         VaultDestination.SETTINGS ->

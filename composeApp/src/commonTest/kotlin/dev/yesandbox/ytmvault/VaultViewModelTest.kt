@@ -10,6 +10,7 @@ import dev.yesandbox.ytmvault.automation.InMemoryAutomationRuleStore
 import dev.yesandbox.ytmvault.di.createSharedHttpClient
 import dev.yesandbox.ytmvault.di.vaultJson
 import dev.yesandbox.ytmvault.domain.DownloadStatus
+import dev.yesandbox.ytmvault.domain.InsightsSourceFilter
 import dev.yesandbox.ytmvault.domain.ListeningEvent
 import dev.yesandbox.ytmvault.domain.ListeningEventSource
 import dev.yesandbox.ytmvault.domain.Playlist
@@ -115,6 +116,50 @@ class VaultViewModelTest {
                     .first()
                     .artistName,
             )
+            testScope.cancel()
+        }
+
+    @Test
+    fun insightsSourceFilterTogglesLocalVsAllSourcesAndPopulatesEnrichedState() =
+        runTest {
+            val repo = createSeededRepository()
+            val mediaProvider = createFakeMediaProvider()
+            val testScope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
+            val viewModel = createTestViewModel(repo, mediaProvider, testScope)
+            viewModel.selectInsightsPeriod(InsightsPeriod.OVERALL)
+            advanceUntilIdle()
+
+            assertNotNull(viewModel.uiState.value.insightsDeltaMetrics)
+            assertNotNull(viewModel.uiState.value.insightsDiscovery)
+            assertNotNull(viewModel.uiState.value.insightsFingerprint)
+            assertTrue(
+                viewModel.uiState.value.insightsDailySeries
+                    .isNotEmpty(),
+            )
+
+            repo.recordListeningEvent(
+                ListeningEvent(
+                    id = "ev-ext",
+                    videoId = null,
+                    trackTitle = "Resonance",
+                    artistName = "HOME",
+                    albumTitle = "Odyssey",
+                    durationSec = 212,
+                    durationListenedSec = 212,
+                    mbid = null,
+                    source = ListeningEventSource.LASTFM_IMPORT,
+                    playedAt = "2025-12-10T10:00:00Z",
+                ),
+                createdAtIso = "2025-12-10T10:00:00Z",
+            )
+            viewModel.selectInsightsSourceFilter(InsightsSourceFilter.ALL_SOURCES)
+            advanceUntilIdle()
+            assertEquals(2L, viewModel.uiState.value.listeningSummary.totalPlays)
+
+            viewModel.selectInsightsSourceFilter(InsightsSourceFilter.LOCAL_ONLY)
+            advanceUntilIdle()
+            assertEquals(1L, viewModel.uiState.value.listeningSummary.totalPlays)
+            assertEquals(InsightsSourceFilter.LOCAL_ONLY, viewModel.uiState.value.insightsSourceFilter)
             testScope.cancel()
         }
 

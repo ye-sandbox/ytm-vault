@@ -28,12 +28,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.yesandbox.ytmvault.domain.AlbumPlayStat
 import dev.yesandbox.ytmvault.domain.ArtistPlayStat
+import dev.yesandbox.ytmvault.domain.DiscoveryMetrics
 import dev.yesandbox.ytmvault.domain.TrackPlayStat
 import dev.yesandbox.ytmvault.theme.VaultRadii
+import dev.yesandbox.ytmvault.ui.components.TrackArtworkThumb
 import dev.yesandbox.ytmvault.ui.components.VaultCard
 import kotlinx.collections.immutable.ImmutableList
 import org.jetbrains.compose.resources.stringResource
 import ytm_vault.composeapp.generated.resources.Res
+import ytm_vault.composeapp.generated.resources.insights_discovery_percent
+import ytm_vault.composeapp.generated.resources.insights_discovery_top_new
 import ytm_vault.composeapp.generated.resources.insights_play_plural
 import ytm_vault.composeapp.generated.resources.insights_play_singular
 import ytm_vault.composeapp.generated.resources.insights_tab_albums
@@ -42,6 +46,7 @@ import ytm_vault.composeapp.generated.resources.insights_tab_tracks
 import ytm_vault.composeapp.generated.resources.insights_top_albums
 import ytm_vault.composeapp.generated.resources.insights_top_artists
 import ytm_vault.composeapp.generated.resources.insights_top_tracks
+import kotlin.math.roundToInt
 
 enum class InsightsRankingTab { ARTISTS, TRACKS, ALBUMS }
 
@@ -50,6 +55,12 @@ private data class RankedEntry(
     val title: String,
     val subtitle: String,
     val plays: Long,
+    val coverUrl: String? = null,
+)
+
+private data class DiscoveryFooterInfo(
+    val newPercent: Int,
+    val topNewLabel: String?,
 )
 
 @Suppress("LongMethod")
@@ -61,6 +72,7 @@ fun InsightsCompactRankingsSection(
     selectedTab: InsightsRankingTab,
     onSelectTab: (InsightsRankingTab) -> Unit,
     modifier: Modifier = Modifier,
+    discovery: DiscoveryMetrics? = null,
 ) {
     val available =
         remember(topArtists, topTracks, topAlbums) {
@@ -130,21 +142,42 @@ fun InsightsCompactRankingsSection(
         when (active) {
             InsightsRankingTab.ARTISTS ->
                 RankedChartCard(
-                    stringResource(Res.string.insights_top_artists),
-                    topArtists.toArtistEntries(),
-                    "insights_top_artists_card",
+                    title = stringResource(Res.string.insights_top_artists),
+                    entries = topArtists.toArtistEntries(),
+                    cardTestTag = "insights_top_artists_card",
+                    discoveryFooter =
+                        discovery?.let {
+                            DiscoveryFooterInfo(
+                                newPercent = it.newArtistsPercent.roundToInt(),
+                                topNewLabel = it.topNewArtist?.artistName,
+                            )
+                        },
                 )
             InsightsRankingTab.TRACKS ->
                 RankedChartCard(
-                    stringResource(Res.string.insights_top_tracks),
-                    topTracks.toTrackEntries(),
-                    "insights_top_tracks_card",
+                    title = stringResource(Res.string.insights_top_tracks),
+                    entries = topTracks.toTrackEntries(),
+                    cardTestTag = "insights_top_tracks_card",
+                    discoveryFooter =
+                        discovery?.let {
+                            DiscoveryFooterInfo(
+                                newPercent = it.newTracksPercent.roundToInt(),
+                                topNewLabel = it.topNewTrack?.let { t -> "${t.trackTitle} · ${t.artistName}" },
+                            )
+                        },
                 )
             InsightsRankingTab.ALBUMS ->
                 RankedChartCard(
-                    stringResource(Res.string.insights_top_albums),
-                    topAlbums.toAlbumEntries(),
-                    "insights_top_albums_card",
+                    title = stringResource(Res.string.insights_top_albums),
+                    entries = topAlbums.toAlbumEntries(),
+                    cardTestTag = "insights_top_albums_card",
+                    discoveryFooter =
+                        discovery?.let {
+                            DiscoveryFooterInfo(
+                                newPercent = it.newAlbumsPercent.roundToInt(),
+                                topNewLabel = it.topNewAlbum?.let { a -> "${a.albumTitle} · ${a.artistName}" },
+                            )
+                        },
                 )
         }
     }
@@ -156,6 +189,7 @@ fun InsightsExpandedRankingsGrid(
     topTracks: ImmutableList<TrackPlayStat>,
     topAlbums: ImmutableList<AlbumPlayStat>,
     modifier: Modifier = Modifier,
+    discovery: DiscoveryMetrics? = null,
 ) {
     val columns =
         buildList {
@@ -163,13 +197,52 @@ fun InsightsExpandedRankingsGrid(
             val tracks = topTracks.toTrackEntries()
             val albums = topAlbums.toAlbumEntries()
             if (artists.isNotEmpty()) {
-                add(Triple(stringResource(Res.string.insights_top_artists), artists, "insights_top_artists_card"))
+                add(
+                    RankingColumnSpec(
+                        title = stringResource(Res.string.insights_top_artists),
+                        entries = artists,
+                        tag = "insights_top_artists_card",
+                        footer =
+                            discovery?.let {
+                                DiscoveryFooterInfo(
+                                    newPercent = it.newArtistsPercent.roundToInt(),
+                                    topNewLabel = it.topNewArtist?.artistName,
+                                )
+                            },
+                    ),
+                )
             }
             if (tracks.isNotEmpty()) {
-                add(Triple(stringResource(Res.string.insights_top_tracks), tracks, "insights_top_tracks_card"))
+                add(
+                    RankingColumnSpec(
+                        title = stringResource(Res.string.insights_top_tracks),
+                        entries = tracks,
+                        tag = "insights_top_tracks_card",
+                        footer =
+                            discovery?.let {
+                                DiscoveryFooterInfo(
+                                    newPercent = it.newTracksPercent.roundToInt(),
+                                    topNewLabel = it.topNewTrack?.let { t -> "${t.trackTitle} · ${t.artistName}" },
+                                )
+                            },
+                    ),
+                )
             }
             if (albums.isNotEmpty()) {
-                add(Triple(stringResource(Res.string.insights_top_albums), albums, "insights_top_albums_card"))
+                add(
+                    RankingColumnSpec(
+                        title = stringResource(Res.string.insights_top_albums),
+                        entries = albums,
+                        tag = "insights_top_albums_card",
+                        footer =
+                            discovery?.let {
+                                DiscoveryFooterInfo(
+                                    newPercent = it.newAlbumsPercent.roundToInt(),
+                                    topNewLabel = it.topNewAlbum?.let { a -> "${a.albumTitle} · ${a.artistName}" },
+                                )
+                            },
+                    ),
+                )
             }
         }
     if (columns.isEmpty()) return
@@ -179,11 +252,24 @@ fun InsightsExpandedRankingsGrid(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        columns.forEach { (title, entries, tag) ->
-            RankedChartCard(title = title, entries = entries, cardTestTag = tag, modifier = Modifier.weight(1f))
+        columns.forEach { col ->
+            RankedChartCard(
+                title = col.title,
+                entries = col.entries,
+                cardTestTag = col.tag,
+                discoveryFooter = col.footer,
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }
+
+private data class RankingColumnSpec(
+    val title: String,
+    val entries: List<RankedEntry>,
+    val tag: String,
+    val footer: DiscoveryFooterInfo?,
+)
 
 private fun List<ArtistPlayStat>.toArtistEntries(): List<RankedEntry> =
     take(10).map {
@@ -192,17 +278,30 @@ private fun List<ArtistPlayStat>.toArtistEntries(): List<RankedEntry> =
             title = it.artistName,
             subtitle = formatListeningTimeHoursMins(it.totalDurationSec),
             plays = it.playCount,
+            coverUrl = it.coverUrl,
         )
     }
 
 private fun List<TrackPlayStat>.toTrackEntries(): List<RankedEntry> =
     take(10).map {
-        RankedEntry("track_${it.videoId}_${it.trackTitle}", it.trackTitle, it.artistName, it.playCount)
+        RankedEntry(
+            id = "track_${it.videoId}_${it.trackTitle}",
+            title = it.trackTitle,
+            subtitle = it.artistName,
+            plays = it.playCount,
+            coverUrl = it.coverUrl,
+        )
     }
 
 private fun List<AlbumPlayStat>.toAlbumEntries(): List<RankedEntry> =
     take(10).map {
-        RankedEntry("album_${it.albumTitle}_${it.artistName}", it.albumTitle, it.artistName, it.playCount)
+        RankedEntry(
+            id = "album_${it.albumTitle}_${it.artistName}",
+            title = it.albumTitle,
+            subtitle = it.artistName,
+            plays = it.playCount,
+            coverUrl = it.coverUrl,
+        )
     }
 
 @Suppress("LongMethod")
@@ -212,6 +311,7 @@ private fun RankedChartCard(
     entries: List<RankedEntry>,
     cardTestTag: String,
     modifier: Modifier = Modifier,
+    discoveryFooter: DiscoveryFooterInfo? = null,
 ) {
     if (entries.isEmpty()) return
     val maxPlays = (entries.maxOfOrNull { it.plays } ?: 0L).coerceAtLeast(1L)
@@ -269,6 +369,13 @@ private fun RankedChartCard(
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
                             )
                         }
+                        if (index == 0 && !entry.coverUrl.isNullOrBlank()) {
+                            TrackArtworkThumb(
+                                coverPath = entry.coverUrl,
+                                fallbackTitle = entry.title,
+                                size = 38.dp,
+                            )
+                        }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 entry.title,
@@ -309,6 +416,36 @@ private fun RankedChartCard(
                                     .background(MaterialTheme.colorScheme.primary),
                         )
                     }
+                }
+            }
+        }
+        if (discoveryFooter != null) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(VaultRadii.Small),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                ) {
+                    Text(
+                        text = stringResource(Res.string.insights_discovery_percent, discoveryFooter.newPercent),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
+                if (!discoveryFooter.topNewLabel.isNullOrBlank()) {
+                    Text(
+                        text = stringResource(Res.string.insights_discovery_top_new, discoveryFooter.topNewLabel),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 8.dp).weight(1f, fill = false),
+                    )
                 }
             }
         }

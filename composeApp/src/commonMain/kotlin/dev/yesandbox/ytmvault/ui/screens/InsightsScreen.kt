@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.yesandbox.ytmvault.domain.InsightsSourceFilter
 import dev.yesandbox.ytmvault.domain.ListeningSummary
 import dev.yesandbox.ytmvault.theme.VaultRadii
 import dev.yesandbox.ytmvault.ui.InsightsPeriod
@@ -60,6 +61,7 @@ fun InsightsScreen(
     bottomPadding: Dp,
     onSelectPeriod: (InsightsPeriod) -> Unit,
     modifier: Modifier = Modifier,
+    onSelectSourceFilter: (InsightsSourceFilter) -> Unit = {},
     isExpandedLayout: Boolean = false,
 ) {
     val summary = uiState.listeningSummary
@@ -85,6 +87,13 @@ fun InsightsScreen(
                     modifier = if (isExpanded) inset else Modifier,
                 )
             }
+            item(key = "insights_source_filter_bar", contentType = "source_filter") {
+                InsightsSourceFilterBar(
+                    selected = uiState.insightsSourceFilter,
+                    onSelect = onSelectSourceFilter,
+                    modifier = inset,
+                )
+            }
 
             if (summary.totalPlays == 0L) {
                 item(key = "insights_zero_kpi_band", contentType = "summary_metrics") {
@@ -99,6 +108,25 @@ fun InsightsScreen(
                     )
                 }
             } else if (isExpanded) {
+                item(key = "insights_expanded_hero_row", contentType = "comparative_hero") {
+                    Row(
+                        modifier = inset.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        ComparativeHeroCard(
+                            summary = summary,
+                            deltaMetrics = uiState.insightsDeltaMetrics,
+                            dailySeries = uiState.insightsDailySeries,
+                            modifier = Modifier.weight(0.55f),
+                        )
+                        QuickFactsCard(
+                            summary = summary,
+                            deltaMetrics = uiState.insightsDeltaMetrics,
+                            modifier = Modifier.weight(0.45f),
+                        )
+                    }
+                }
                 item(key = "insights_expanded_top_row", contentType = "expanded_hero") {
                     Row(
                         modifier = inset.fillMaxWidth().testTag("insights_expanded_top_row"),
@@ -113,11 +141,40 @@ fun InsightsScreen(
                         )
                     }
                 }
+                item(key = "insights_expanded_ratio_fingerprint", contentType = "charts_row") {
+                    Row(
+                        modifier = inset.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        MusicRatioCard(
+                            summary = summary,
+                            deltaMetrics = uiState.insightsDeltaMetrics,
+                            modifier = Modifier.weight(1f),
+                        )
+                        uiState.insightsFingerprint?.let { fp ->
+                            ListeningFingerprintCard(
+                                fingerprint = fp,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+                if (uiState.insightsDecades.isNotEmpty() || uiState.insightsTopGenres.isNotEmpty()) {
+                    item(key = "insights_expanded_decades_genres", contentType = "decades_genres") {
+                        DecadesAndGenresCard(
+                            decades = uiState.insightsDecades,
+                            topGenres = uiState.insightsTopGenres,
+                            modifier = inset,
+                        )
+                    }
+                }
                 item(key = "insights_expanded_rankings", contentType = "rankings_grid") {
                     InsightsExpandedRankingsGrid(
                         topArtists = uiState.topArtists,
                         topTracks = uiState.topTracks,
                         topAlbums = uiState.topAlbums,
+                        discovery = uiState.insightsDiscovery,
                         modifier = inset,
                     )
                 }
@@ -127,8 +184,47 @@ fun InsightsScreen(
                     }
                 }
             } else {
+                item(key = "insights_comparative_hero", contentType = "comparative_hero") {
+                    ComparativeHeroCard(
+                        summary = summary,
+                        deltaMetrics = uiState.insightsDeltaMetrics,
+                        dailySeries = uiState.insightsDailySeries,
+                        modifier = inset,
+                    )
+                }
+                item(key = "insights_quick_facts", contentType = "quick_facts") {
+                    QuickFactsCard(
+                        summary = summary,
+                        deltaMetrics = uiState.insightsDeltaMetrics,
+                        modifier = inset,
+                    )
+                }
                 item(key = "insights_kpi_band", contentType = "summary_metrics") {
                     InsightsSummaryKpiCard(summary = summary, modifier = inset)
+                }
+                item(key = "insights_music_ratio", contentType = "music_ratio") {
+                    MusicRatioCard(
+                        summary = summary,
+                        deltaMetrics = uiState.insightsDeltaMetrics,
+                        modifier = inset,
+                    )
+                }
+                uiState.insightsFingerprint?.let { fp ->
+                    item(key = "insights_fingerprint", contentType = "fingerprint") {
+                        ListeningFingerprintCard(
+                            fingerprint = fp,
+                            modifier = inset,
+                        )
+                    }
+                }
+                if (uiState.insightsDecades.isNotEmpty() || uiState.insightsTopGenres.isNotEmpty()) {
+                    item(key = "insights_decades_genres", contentType = "decades_genres") {
+                        DecadesAndGenresCard(
+                            decades = uiState.insightsDecades,
+                            topGenres = uiState.insightsTopGenres,
+                            modifier = inset,
+                        )
+                    }
                 }
                 item(key = "insights_clock_card", contentType = "listening_clock") {
                     ListeningClockCard(
@@ -144,6 +240,7 @@ fun InsightsScreen(
                         topAlbums = uiState.topAlbums,
                         selectedTab = selectedTab,
                         onSelectTab = { selectedTab = it },
+                        discovery = uiState.insightsDiscovery,
                         modifier = inset,
                     )
                 }

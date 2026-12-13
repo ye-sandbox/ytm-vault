@@ -316,7 +316,7 @@ CREATE TABLE listening_events (
     duration_sec INTEGER,
     duration_listened_sec INTEGER NOT NULL,
     mbid TEXT,
-    source TEXT NOT NULL DEFAULT 'LOCAL_VAULT', -- LOCAL_VAULT | STREAM | LASTFM_IMPORT
+    source TEXT NOT NULL DEFAULT 'LOCAL_VAULT', -- LOCAL_VAULT | STREAM | LASTFM_IMPORT | LISTENBRAINZ_IMPORT
     played_at TEXT NOT NULL,                    -- UTC RFC 3339
     created_at TEXT NOT NULL
 );
@@ -428,6 +428,123 @@ SELECT *
 FROM listening_events
 WHERE played_at >= ? AND played_at <= ?
 ORDER BY played_at DESC;
+
+selectListeningSummaryFilteredBetween:
+SELECT COUNT(*) AS total_plays,
+       COUNT(DISTINCT artist_name) AS unique_artists,
+       COUNT(DISTINCT track_title) AS unique_tracks,
+       COALESCE(SUM(duration_listened_sec), 0) AS total_duration_sec
+FROM listening_events
+WHERE source IN ? AND played_at >= ? AND played_at <= ?;
+
+selectUniqueAlbumsCountFilteredBetween:
+SELECT COUNT(DISTINCT album_title) AS unique_albums
+FROM listening_events
+WHERE album_title IS NOT NULL AND album_title != ''
+  AND source IN ? AND played_at >= ? AND played_at <= ?;
+
+selectTopArtistsFilteredBetween:
+SELECT le.artist_name,
+       COUNT(*) AS play_count,
+       COALESCE(SUM(le.duration_listened_sec), 0) AS total_duration_sec,
+       MAX(COALESCE(t.hd_cover_url, t.thumbnail_url)) AS cover_url
+FROM listening_events le
+LEFT JOIN tracks t ON le.video_id = t.video_id
+WHERE le.source IN ? AND le.played_at >= ? AND le.played_at <= ?
+GROUP BY le.artist_name
+ORDER BY play_count DESC, total_duration_sec DESC
+LIMIT ?;
+
+selectTopTracksFilteredBetween:
+SELECT le.artist_name,
+       le.track_title,
+       MAX(le.video_id) AS video_id,
+       MAX(COALESCE(t.hd_cover_url, t.thumbnail_url)) AS cover_url,
+       COUNT(*) AS play_count,
+       COALESCE(SUM(le.duration_listened_sec), 0) AS total_duration_sec
+FROM listening_events le
+LEFT JOIN tracks t ON le.video_id = t.video_id
+WHERE le.source IN ? AND le.played_at >= ? AND le.played_at <= ?
+GROUP BY le.artist_name, le.track_title
+ORDER BY play_count DESC, total_duration_sec DESC
+LIMIT ?;
+
+selectTopAlbumsFilteredBetween:
+SELECT le.artist_name,
+       le.album_title,
+       MAX(COALESCE(t.hd_cover_url, t.thumbnail_url)) AS cover_url,
+       COUNT(*) AS play_count,
+       COALESCE(SUM(le.duration_listened_sec), 0) AS total_duration_sec
+FROM listening_events le
+LEFT JOIN tracks t ON le.video_id = t.video_id
+WHERE le.album_title IS NOT NULL AND le.album_title != ''
+  AND le.source IN ? AND le.played_at >= ? AND le.played_at <= ?
+GROUP BY le.artist_name, le.album_title
+ORDER BY play_count DESC, total_duration_sec DESC
+LIMIT ?;
+
+selectListeningTimestampsFilteredBetween:
+SELECT played_at, duration_listened_sec
+FROM listening_events
+WHERE source IN ? AND played_at >= ? AND played_at <= ?
+ORDER BY played_at ASC;
+
+selectListeningEventsFilteredBetween:
+SELECT *
+FROM listening_events
+WHERE source IN ? AND played_at >= ? AND played_at <= ?
+ORDER BY played_at DESC;
+
+selectRecentListeningEventsFiltered:
+SELECT * FROM listening_events
+WHERE source IN ?
+ORDER BY played_at DESC
+LIMIT ? OFFSET ?;
+
+selectKnownArtistsBefore:
+SELECT DISTINCT artist_name
+FROM listening_events
+WHERE source IN ? AND played_at < ?;
+
+selectKnownAlbumsBefore:
+SELECT DISTINCT artist_name, album_title
+FROM listening_events
+WHERE album_title IS NOT NULL AND album_title != ''
+  AND source IN ? AND played_at < ?;
+
+selectKnownTracksBefore:
+SELECT DISTINCT artist_name, track_title
+FROM listening_events
+WHERE source IN ? AND played_at < ?;
+
+selectGenreStatsFilteredBetween:
+SELECT t.genre AS genre,
+       COUNT(*) AS play_count,
+       COALESCE(SUM(le.duration_listened_sec), 0) AS total_duration_sec
+FROM listening_events le
+JOIN tracks t ON le.video_id = t.video_id
+WHERE t.genre IS NOT NULL AND t.genre != ''
+  AND le.source IN ?
+  AND le.played_at >= ? AND le.played_at <= ?
+GROUP BY t.genre
+ORDER BY play_count DESC, total_duration_sec DESC
+LIMIT ?;
+
+selectDecadeStatsFilteredBetween:
+SELECT (t.release_year / 10) * 10 AS decade_start,
+       COUNT(*) AS play_count
+FROM listening_events le
+JOIN tracks t ON le.video_id = t.video_id
+WHERE t.release_year IS NOT NULL AND t.release_year > 0
+  AND le.source IN ?
+  AND le.played_at >= ? AND le.played_at <= ?
+GROUP BY decade_start
+ORDER BY decade_start DESC;
+
+selectTrackCoversByVideoIds:
+SELECT video_id, COALESCE(hd_cover_url, thumbnail_url) AS cover_url
+FROM tracks
+WHERE video_id IN ? AND (hd_cover_url IS NOT NULL OR thumbnail_url IS NOT NULL);
 
 CREATE TABLE track_lyrics (
     video_id TEXT PRIMARY KEY NOT NULL,

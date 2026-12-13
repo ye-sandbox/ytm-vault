@@ -3,8 +3,11 @@ package dev.yesandbox.ytmvault
 import dev.yesandbox.ytmvault.domain.AlbumPlayStat
 import dev.yesandbox.ytmvault.domain.ArtistPlayStat
 import dev.yesandbox.ytmvault.domain.AudioStream
+import dev.yesandbox.ytmvault.domain.DecadeStat
 import dev.yesandbox.ytmvault.domain.DownloadJob
 import dev.yesandbox.ytmvault.domain.DownloadStatus
+import dev.yesandbox.ytmvault.domain.GenreStat
+import dev.yesandbox.ytmvault.domain.InsightsSourceFilter
 import dev.yesandbox.ytmvault.domain.ListeningEvent
 import dev.yesandbox.ytmvault.domain.ListeningSummary
 import dev.yesandbox.ytmvault.domain.ListeningTimestamp
@@ -370,16 +373,27 @@ internal class InMemoryVaultRepository : VaultRepository {
         listeningEvents += event
     }
 
+    private fun findTrack(id: String?): Track? = id?.let { tracks.firstOrNull { t -> t.videoId == it } }
+
     override suspend fun getRecentListeningEvents(
         limit: Int,
         offset: Int,
-    ): ImmutableList<ListeningEvent> = listeningEvents.reversed().take(limit).toImmutableList()
+        sourceFilter: InsightsSourceFilter,
+    ): ImmutableList<ListeningEvent> =
+        listeningEvents
+            .filter { it.source in sourceFilter.includedSources() }
+            .sortedByDescending { it.playedAt }
+            .drop(offset)
+            .take(limit)
+            .toImmutableList()
 
     override suspend fun getListeningSummary(
         fromIso: String,
         toIso: String,
+        sourceFilter: InsightsSourceFilter,
     ): ListeningSummary {
-        val filtered = listeningEvents.filter { it.playedAt in fromIso..toIso }
+        val sources = sourceFilter.includedSources()
+        val filtered = listeningEvents.filter { it.source in sources && it.playedAt in fromIso..toIso }
         return ListeningSummary(
             totalPlays = filtered.size.toLong(),
             uniqueArtists =
@@ -398,67 +412,204 @@ internal class InMemoryVaultRepository : VaultRepository {
         )
     }
 
+    override suspend fun getUniqueAlbumsCount(
+        fromIso: String,
+        toIso: String,
+        sourceFilter: InsightsSourceFilter,
+    ): Long {
+        val sources = sourceFilter.includedSources()
+        return listeningEvents
+            .filter { it.source in sources && it.playedAt in fromIso..toIso }
+            .mapNotNull { it.albumTitle?.takeIf(String::isNotBlank) }
+            .distinct()
+            .size
+            .toLong()
+    }
+
     override suspend fun getTopArtists(
         fromIso: String,
         toIso: String,
         limit: Int,
-    ): ImmutableList<ArtistPlayStat> =
-        listeningEvents
-            .filter { it.playedAt in fromIso..toIso }
+        sourceFilter: InsightsSourceFilter,
+    ): ImmutableList<ArtistPlayStat> {
+        val sources = sourceFilter.includedSources()
+        return listeningEvents
+            .filter { it.source in sources && it.playedAt in fromIso..toIso }
             .groupBy { it.artistName }
             .map { (artist, events) ->
                 ArtistPlayStat(
                     artistName = artist,
                     playCount = events.size.toLong(),
                     totalDurationSec = events.sumOf { it.durationListenedSec.toLong() },
+                    coverUrl =
+                        events.firstNotNullOfOrNull { ev ->
+                            findTrack(ev.videoId)?.let { it.hdCoverUrl ?: it.thumbnailUrl }
+                        },
                 )
             }.sortedByDescending { it.playCount }
             .take(limit)
             .toImmutableList()
+    }
 
     override suspend fun getTopTracks(
         fromIso: String,
         toIso: String,
         limit: Int,
-    ): ImmutableList<TrackPlayStat> =
-        listeningEvents
-            .filter { it.playedAt in fromIso..toIso }
+        sourceFilter: InsightsSourceFilter,
+    ): ImmutableList<TrackPlayStat> {
+        val sources = sourceFilter.includedSources()
+        return listeningEvents
+            .filter { it.source in sources && it.playedAt in fromIso..toIso }
             .groupBy { it.artistName to it.trackTitle }
             .map { (key, events) ->
+                val vid = events.firstOrNull()?.videoId
                 TrackPlayStat(
                     artistName = key.first,
                     trackTitle = key.second,
-                    videoId = events.firstOrNull()?.videoId,
+                    videoId = vid,
                     playCount = events.size.toLong(),
                     totalDurationSec = events.sumOf { it.durationListenedSec.toLong() },
+                    coverUrl = findTrack(vid)?.let { it.hdCoverUrl ?: it.thumbnailUrl },
                 )
             }.sortedByDescending { it.playCount }
             .take(limit)
             .toImmutableList()
+    }
 
     override suspend fun getTopAlbums(
         fromIso: String,
         toIso: String,
         limit: Int,
-    ): ImmutableList<AlbumPlayStat> = persistentListOf()
+        sourceFilter: InsightsSourceFilter,
+    ): ImmutableList<AlbumPlayStat> {
+        val sources = sourceFilter.includedSources()
+        return listeningEvents
+            .filter {
+                it.source in sources &&
+                    it.playedAt in fromIso..toIso &&
+                    !it.albumTitle.isNullOrBlank()
+            }.groupBy { it.artistName to it.albumTitle!! }
+            .map { (key, events) ->
+                AlbumPlayStat(
+                    artistName = key.first,
+                    albumTitle = key.second,
+                    playCount = events.size.toLong(),
+                    totalDurationSec = events.sumOf { it.durationListenedSec.toLong() },
+                    coverUrl =
+                        events.firstNotNullOfOrNull { ev ->
+                            findTrack(ev.videoId)?.let { it.hdCoverUrl ?: it.thumbnailUrl }
+                        },
+                )
+            }.sortedByDescending { it.playCount }
+            .take(limit)
+            .toImmutableList()
+    }
 
     override suspend fun getListeningTimestamps(
         fromIso: String,
         toIso: String,
-    ): ImmutableList<ListeningTimestamp> =
-        listeningEvents
-            .filter { it.playedAt in fromIso..toIso }
+        sourceFilter: InsightsSourceFilter,
+    ): ImmutableList<ListeningTimestamp> {
+        val sources = sourceFilter.includedSources()
+        return listeningEvents
+            .filter { it.source in sources && it.playedAt in fromIso..toIso }
             .map { ListeningTimestamp(it.playedAt, it.durationListenedSec) }
             .toImmutableList()
+    }
 
     override suspend fun getListeningEventsBetween(
         fromIso: String,
         toIso: String,
-    ): ImmutableList<ListeningEvent> =
-        listeningEvents
-            .filter { it.playedAt in fromIso..toIso }
+        sourceFilter: InsightsSourceFilter,
+    ): ImmutableList<ListeningEvent> {
+        val sources = sourceFilter.includedSources()
+        return listeningEvents
+            .filter { it.source in sources && it.playedAt in fromIso..toIso }
             .sortedByDescending { it.playedAt }
             .toImmutableList()
+    }
+
+    override suspend fun getKnownArtistsBefore(
+        beforeIso: String,
+        sourceFilter: InsightsSourceFilter,
+    ): Set<String> {
+        val sources = sourceFilter.includedSources()
+        return listeningEvents
+            .filter { it.source in sources && it.playedAt < beforeIso }
+            .map { it.artistName }
+            .toSet()
+    }
+
+    override suspend fun getKnownAlbumsBefore(
+        beforeIso: String,
+        sourceFilter: InsightsSourceFilter,
+    ): Set<Pair<String, String>> {
+        val sources = sourceFilter.includedSources()
+        return listeningEvents
+            .filter { it.source in sources && it.playedAt < beforeIso && !it.albumTitle.isNullOrBlank() }
+            .map { it.artistName to it.albumTitle!! }
+            .toSet()
+    }
+
+    override suspend fun getKnownTracksBefore(
+        beforeIso: String,
+        sourceFilter: InsightsSourceFilter,
+    ): Set<Pair<String, String>> {
+        val sources = sourceFilter.includedSources()
+        return listeningEvents
+            .filter { it.source in sources && it.playedAt < beforeIso }
+            .map { it.artistName to it.trackTitle }
+            .toSet()
+    }
+
+    override suspend fun getGenreStats(
+        fromIso: String,
+        toIso: String,
+        limit: Int,
+        sourceFilter: InsightsSourceFilter,
+    ): ImmutableList<GenreStat> {
+        val sources = sourceFilter.includedSources()
+        return listeningEvents
+            .filter { it.source in sources && it.playedAt in fromIso..toIso }
+            .mapNotNull { ev ->
+                val genre = findTrack(ev.videoId)?.genre?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+                genre to ev.durationListenedSec.toLong()
+            }.groupBy { it.first }
+            .map { (genre, items) ->
+                GenreStat(genre = genre, playCount = items.size.toLong(), totalDurationSec = items.sumOf { it.second })
+            }.sortedByDescending { it.playCount }
+            .take(limit)
+            .toImmutableList()
+    }
+
+    override suspend fun getDecadeStats(
+        fromIso: String,
+        toIso: String,
+        sourceFilter: InsightsSourceFilter,
+    ): ImmutableList<DecadeStat> {
+        val sources = sourceFilter.includedSources()
+        return listeningEvents
+            .filter { it.source in sources && it.playedAt in fromIso..toIso }
+            .mapNotNull { ev ->
+                val year = findTrack(ev.videoId)?.releaseYear?.takeIf { it > 0 } ?: return@mapNotNull null
+                (year / 10) * 10
+            }.groupBy { it }
+            .map { (decadeStart, items) ->
+                DecadeStat(
+                    decadeLabel = "${decadeStart}s",
+                    decadeStartYear = decadeStart,
+                    playCount = items.size.toLong(),
+                )
+            }.sortedByDescending { it.decadeStartYear }
+            .toImmutableList()
+    }
+
+    override suspend fun getTrackCoversByVideoIds(videoIds: Collection<String>): Map<String, String> =
+        videoIds
+            .mapNotNull { id ->
+                val cover = findTrack(id)?.let { it.hdCoverUrl ?: it.thumbnailUrl }
+                cover?.let { id to it }
+            }.toMap()
 
     override suspend fun importListeningEventsBatch(
         events: List<ListeningEvent>,

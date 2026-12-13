@@ -126,6 +126,7 @@ enum class ListeningEventSource {
     LOCAL_VAULT,
     STREAM,
     LASTFM_IMPORT,
+    LISTENBRAINZ_IMPORT,
 }
 
 /**
@@ -161,6 +162,7 @@ data class ArtistPlayStat(
     val artistName: String,
     val playCount: Long,
     val totalDurationSec: Long,
+    val coverUrl: String? = null,
 )
 
 /**
@@ -172,6 +174,7 @@ data class TrackPlayStat(
     val videoId: String?,
     val playCount: Long,
     val totalDurationSec: Long,
+    val coverUrl: String? = null,
 )
 
 /**
@@ -182,6 +185,7 @@ data class AlbumPlayStat(
     val albumTitle: String,
     val playCount: Long,
     val totalDurationSec: Long,
+    val coverUrl: String? = null,
 )
 
 /**
@@ -264,6 +268,108 @@ data class ListeningClock(
     val weekdayCounts: ImmutableList<Long>,
     val peakHour: Int?,
     val peakWeekday: Int?,
+)
+
+/**
+ * Source filter for Insights & Periodic Reports.
+ */
+@Serializable
+enum class InsightsSourceFilter {
+    LOCAL_ONLY,
+    ALL_SOURCES,
+    ;
+
+    fun includedSources(): List<ListeningEventSource> =
+        when (this) {
+            LOCAL_ONLY -> listOf(ListeningEventSource.LOCAL_VAULT, ListeningEventSource.STREAM)
+            ALL_SOURCES -> ListeningEventSource.entries
+        }
+}
+
+/**
+ * Comparative deltas and quick facts against the immediately preceding equivalent period.
+ */
+@Serializable
+data class PeriodDeltaMetrics(
+    val previousTotalPlays: Long,
+    val previousDurationSec: Long,
+    val previousUniqueArtists: Long,
+    val previousUniqueTracks: Long,
+    val currentUniqueAlbums: Long,
+    val previousUniqueAlbums: Long,
+    val playsDeltaPercent: Double?,
+    val durationDeltaPercent: Double?,
+    val artistsDeltaPercent: Double?,
+    val tracksDeltaPercent: Double?,
+    val albumsDeltaPercent: Double?,
+    val avgDailyPlaysCurrent: Double,
+    val avgDailyPlaysPrevious: Double,
+    val avgDailyPlaysDeltaPercent: Double?,
+    val mostActiveDayDate: String?,
+    val mostActiveDayPlays: Long,
+    val previousMostActiveDayPlays: Long,
+    val mostActiveDayDeltaPercent: Double?,
+)
+
+/**
+ * Daily play bucket comparing current period vs. immediately preceding equivalent period.
+ */
+@Serializable
+data class DailyPlayBucket(
+    val dateIso: String,
+    val label: String,
+    val currentPlays: Long,
+    val previousPlays: Long,
+)
+
+/**
+ * Novelty / discovery metrics for artists, albums, and tracks not seen prior to `fromIso`.
+ */
+data class DiscoveryMetrics(
+    val newArtistsCount: Long,
+    val totalArtistsCount: Long,
+    val newArtistsPercent: Double,
+    val topNewArtist: ArtistPlayStat?,
+    val newAlbumsCount: Long,
+    val totalAlbumsCount: Long,
+    val newAlbumsPercent: Double,
+    val topNewAlbum: AlbumPlayStat?,
+    val newTracksCount: Long,
+    val totalTracksCount: Long,
+    val newTracksPercent: Double,
+    val topNewTrack: TrackPlayStat?,
+)
+
+/**
+ * Aggregated play count and duration by track genre.
+ */
+@Serializable
+data class GenreStat(
+    val genre: String,
+    val playCount: Long,
+    val totalDurationSec: Long,
+)
+
+/**
+ * Aggregated play count by release decade (e.g. `2020s`).
+ */
+@Serializable
+data class DecadeStat(
+    val decadeLabel: String,
+    val decadeStartYear: Int,
+    val playCount: Long,
+)
+
+/**
+ * 5-axis normalized listening fingerprint (`0f..1f` per axis).
+ */
+@Serializable
+data class ListeningFingerprint(
+    val consistency: Float,
+    val discovery: Float,
+    val variety: Float,
+    val concentration: Float,
+    val replay: Float,
 )
 
 /**
