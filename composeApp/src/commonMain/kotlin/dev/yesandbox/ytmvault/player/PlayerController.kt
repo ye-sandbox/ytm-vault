@@ -1,6 +1,7 @@
 package dev.yesandbox.ytmvault.player
 
 import androidx.compose.runtime.Immutable
+import dev.yesandbox.ytmvault.catalog.ListenBrainzScrobbleClient
 import dev.yesandbox.ytmvault.diagnostics.DiagnosticEventInput
 import dev.yesandbox.ytmvault.diagnostics.DiagnosticLogger
 import dev.yesandbox.ytmvault.diagnostics.DiagnosticStage
@@ -71,6 +72,7 @@ class PlayerController(
     },
     private val idGenerator: () -> String = { VaultIds.newUuidV7(nowProvider()) },
     private val scrobbleClient: LastFmScrobbleClient? = null,
+    private val listenBrainzClient: ListenBrainzScrobbleClient? = null,
     private val diagnosticLogger: DiagnosticLogger = NoOpDiagnosticLogger,
 ) {
     private val _state = MutableStateFlow(PlayerUiState())
@@ -319,6 +321,18 @@ class PlayerController(
             albumTitle = item.album,
             durationSec = item.durationSec.takeIf { it > 0 },
         )
+        listenBrainzClient?.let { client ->
+            scope.launch {
+                runCatching {
+                    client.submitNowPlaying(
+                        trackTitle = item.title,
+                        artistName = item.artist,
+                        albumTitle = item.album,
+                        durationSec = item.durationSec.takeIf { it > 0 },
+                    )
+                }
+            }
+        }
     }
 
     private fun recordPlaybackError(
@@ -392,7 +406,12 @@ class PlayerController(
         scope.launch {
             runCatching {
                 repository.recordListeningEvent(event = event, createdAtIso = nowIso)
+            }
+            runCatching {
                 scrobbleClient?.flushOutbox()
+            }
+            runCatching {
+                listenBrainzClient?.submitListens(listOf(event))
             }
         }
     }

@@ -125,6 +125,8 @@ data class SettingsScreenActions(
     val onDisconnectLastFm: () -> Unit = {},
     val onFlushLastFmScrobbles: () -> Unit = {},
     val onImportLastFmHistory: (String?, String?, Int) -> Unit = { _, _, _ -> },
+    val onSaveListenBrainzToken: (String) -> Unit = {},
+    val onDisconnectListenBrainz: () -> Unit = {},
     val onExportPlaylist: (String, VaultExportFormat, String) -> Unit = { _, _, _ -> },
     val onImportPlaylist: (VaultExportFormat, String) -> Unit = { _, _ -> },
     val onHealAllUnavailable: () -> Unit = {},

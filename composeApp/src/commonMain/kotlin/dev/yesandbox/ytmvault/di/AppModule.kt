@@ -3,10 +3,12 @@ package dev.yesandbox.ytmvault.di
 import dev.yesandbox.ytmvault.automation.AutomationRuleStore
 import dev.yesandbox.ytmvault.automation.BackgroundAutomationRunner
 import dev.yesandbox.ytmvault.automation.InMemoryAutomationRuleStore
+import dev.yesandbox.ytmvault.catalog.ListenBrainzScrobbleClient
 import dev.yesandbox.ytmvault.diagnostics.DiagnosticLogger
 import dev.yesandbox.ytmvault.diagnostics.NoOpDiagnosticLogger
 import dev.yesandbox.ytmvault.lyrics.LyricsProvider
 import dev.yesandbox.ytmvault.player.PlayerController
+import dev.yesandbox.ytmvault.scrobbler.ListenBrainzSessionVault
 import dev.yesandbox.ytmvault.ui.VaultViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +29,7 @@ val appModule: Module =
                 repository = get(),
                 scope = get(),
                 scrobbleClient = get(),
+                listenBrainzClient = getOrNull<ListenBrainzScrobbleClient>(),
                 diagnosticLogger = getOrNull<DiagnosticLogger>() ?: NoOpDiagnosticLogger,
             )
         }
@@ -45,6 +48,7 @@ val appModule: Module =
                 authSessionVault = get(),
                 lastFmSessionVault = get(),
                 lastFmScrobbleClient = get(),
+                listenBrainzSessionVault = getOrNull<ListenBrainzSessionVault>(),
                 vaultExportImport = get(),
                 autoHealMatcher = get(),
                 diagnosticLogger = getOrNull<DiagnosticLogger>() ?: NoOpDiagnosticLogger,

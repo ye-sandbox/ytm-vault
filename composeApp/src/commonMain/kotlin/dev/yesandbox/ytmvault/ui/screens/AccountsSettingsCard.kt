@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import dev.yesandbox.ytmvault.theme.VaultRadii
 import dev.yesandbox.ytmvault.ui.SettingsScreenActions
@@ -41,6 +42,15 @@ import ytm_vault.composeapp.generated.resources.settings_lastfm_import_user_labe
 import ytm_vault.composeapp.generated.resources.settings_lastfm_import_user_placeholder
 import ytm_vault.composeapp.generated.resources.settings_lastfm_progress_summary
 import ytm_vault.composeapp.generated.resources.settings_lastfm_title
+import ytm_vault.composeapp.generated.resources.settings_listenbrainz_body
+import ytm_vault.composeapp.generated.resources.settings_listenbrainz_connected_body
+import ytm_vault.composeapp.generated.resources.settings_listenbrainz_connected_pill
+import ytm_vault.composeapp.generated.resources.settings_listenbrainz_disconnect
+import ytm_vault.composeapp.generated.resources.settings_listenbrainz_disconnected_pill
+import ytm_vault.composeapp.generated.resources.settings_listenbrainz_save
+import ytm_vault.composeapp.generated.resources.settings_listenbrainz_title
+import ytm_vault.composeapp.generated.resources.settings_listenbrainz_token_label
+import ytm_vault.composeapp.generated.resources.settings_listenbrainz_token_placeholder
 import ytm_vault.composeapp.generated.resources.settings_yt_connect
 import ytm_vault.composeapp.generated.resources.settings_yt_connected_body
 import ytm_vault.composeapp.generated.resources.settings_yt_connected_pill
@@ -251,6 +261,106 @@ fun LastFmAccountSettingsCard(
                         .semantics { liveRegion = LiveRegionMode.Polite }
                         .testTag("lastfm_import_progress_text"),
             )
+        }
+    }
+}
+
+@Suppress("LongMethod")
+@Composable
+fun ListenBrainzAccountSettingsCard(
+    uiState: VaultUiState,
+    actions: SettingsScreenActions,
+    modifier: Modifier = Modifier,
+) {
+    var tokenInput by rememberSaveable { mutableStateOf("") }
+
+    VaultCard(modifier = modifier.fillMaxWidth().testTag("listenbrainz_account_card"), contentPadding = 16.dp) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(Res.string.settings_listenbrainz_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            VaultStatusBadge(
+                label =
+                    stringResource(
+                        if (uiState.isListenBrainzConnected) {
+                            Res.string.settings_listenbrainz_connected_pill
+                        } else {
+                            Res.string.settings_listenbrainz_disconnected_pill
+                        },
+                    ),
+                tone = if (uiState.isListenBrainzConnected) VaultBadgeTone.VAULTED else VaultBadgeTone.NEUTRAL,
+                modifier = Modifier.testTag("listenbrainz_status_pill"),
+            )
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text =
+                stringResource(
+                    if (uiState.isListenBrainzConnected) {
+                        Res.string.settings_listenbrainz_connected_body
+                    } else {
+                        Res.string.settings_listenbrainz_body
+                    },
+                ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        uiState.listenBrainzStatusMessage?.let { status ->
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = status,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier =
+                    Modifier
+                        .semantics { liveRegion = LiveRegionMode.Polite }
+                        .testTag("listenbrainz_status_msg"),
+            )
+        }
+
+        if (uiState.isListenBrainzBusy) {
+            Spacer(modifier = Modifier.height(8.dp))
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth().testTag("listenbrainz_busy_indicator"))
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+        if (!uiState.isListenBrainzConnected) {
+            OutlinedTextField(
+                value = tokenInput,
+                onValueChange = { tokenInput = it },
+                enabled = !uiState.isListenBrainzBusy,
+                label = { Text(stringResource(Res.string.settings_listenbrainz_token_label)) },
+                placeholder = { Text(stringResource(Res.string.settings_listenbrainz_token_placeholder)) },
+                visualTransformation = PasswordVisualTransformation(),
+                singleLine = true,
+                shape = RoundedCornerShape(VaultRadii.Medium),
+                modifier = Modifier.fillMaxWidth().testTag("listenbrainz_token_input"),
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            VaultPrimaryButton(
+                onClick = {
+                    val toSave = tokenInput
+                    tokenInput = ""
+                    actions.onSaveListenBrainzToken(toSave)
+                },
+                enabled = !uiState.isListenBrainzBusy && tokenInput.isNotBlank(),
+                modifier = Modifier.fillMaxWidth().testTag("listenbrainz_save_btn"),
+            ) { Text(stringResource(Res.string.settings_listenbrainz_save)) }
+        } else {
+            VaultSecondaryButton(
+                onClick = actions.onDisconnectListenBrainz,
+                enabled = !uiState.isListenBrainzBusy,
+                modifier = Modifier.fillMaxWidth().testTag("listenbrainz_disconnect_btn"),
+            ) { Text(stringResource(Res.string.settings_listenbrainz_disconnect)) }
         }
     }
 }

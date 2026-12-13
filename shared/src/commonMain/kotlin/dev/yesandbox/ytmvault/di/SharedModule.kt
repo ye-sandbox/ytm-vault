@@ -37,6 +37,7 @@ import dev.yesandbox.ytmvault.repository.SqlDelightVaultRepository
 import dev.yesandbox.ytmvault.repository.VaultRepository
 import dev.yesandbox.ytmvault.scrobbler.LastFmScrobbleClient
 import dev.yesandbox.ytmvault.scrobbler.LastFmSessionVault
+import dev.yesandbox.ytmvault.scrobbler.ListenBrainzSessionVault
 import dev.yesandbox.ytmvault.sync.ImmutableSyncEngine
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine
@@ -97,7 +98,15 @@ val sharedModule: Module =
         single<CatalogProvider> { get<DeezerPublicCatalogClient>() }
         single { MusicBrainzEnricher(httpClient = get(), json = get()) }
         single { CoverArtArchiveClient(httpClient = get(), json = get()) }
-        single { ListenBrainzScrobbleClient(httpClient = get(), json = get()) }
+        single { ListenBrainzSessionVault(store = get()) }
+        single {
+            val vault: ListenBrainzSessionVault = get()
+            ListenBrainzScrobbleClient(
+                httpClient = get(),
+                json = get(),
+                tokenProvider = { vault.loadSession()?.userToken },
+            )
+        }
         single<VaultRepository> { SqlDelightVaultRepository(session = get(), json = get()) }
         single { ImmutableSyncEngine(mediaProvider = get(), repository = get()) }
         single { AutoHealMatcher(mediaProvider = get(), repository = get()) }

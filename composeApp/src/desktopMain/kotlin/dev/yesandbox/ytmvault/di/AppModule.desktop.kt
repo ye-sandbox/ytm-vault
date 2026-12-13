@@ -15,7 +15,9 @@ import dev.yesandbox.ytmvault.player.DesktopMpvAudioPlayer
 import dev.yesandbox.ytmvault.portability.PlatformVaultBlobStore
 import dev.yesandbox.ytmvault.portability.VaultBlobStore
 import dev.yesandbox.ytmvault.scrobbler.LastFmSessionStore
+import dev.yesandbox.ytmvault.scrobbler.ListenBrainzSessionStore
 import dev.yesandbox.ytmvault.scrobbler.PlatformLastFmSessionStore
+import dev.yesandbox.ytmvault.scrobbler.PlatformListenBrainzSessionStore
 import org.koin.core.module.Module
 import org.koin.dsl.module
 import java.io.File
@@ -27,6 +29,7 @@ fun desktopPlatformModule(): Module =
     module {
         single<AuthSessionStore> { PlatformAuthSessionStore() }
         single<LastFmSessionStore> { PlatformLastFmSessionStore() }
+        single<ListenBrainzSessionStore> { PlatformListenBrainzSessionStore() }
         single<VaultDatabaseSession> {
             openVaultDatabaseSession(VaultDatabaseDriverFactory())
         }

@@ -182,7 +182,7 @@ actual class PlatformLastFmSessionStore(
 }
 
 @Suppress("SwallowedException")
-private fun restrictOwnerPermissions(file: File) {
+internal fun restrictOwnerPermissions(file: File) {
     try {
         val perms =
             setOf(
@@ -195,7 +195,7 @@ private fun restrictOwnerPermissions(file: File) {
     }
 }
 
-private fun runCommand(
+internal fun runCommand(
     command: List<String>,
     stdin: String? = null,
 ): String? =

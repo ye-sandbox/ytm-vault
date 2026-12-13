@@ -19,7 +19,9 @@ import dev.yesandbox.ytmvault.player.AudioPlayer
 import dev.yesandbox.ytmvault.portability.PlatformVaultBlobStore
 import dev.yesandbox.ytmvault.portability.VaultBlobStore
 import dev.yesandbox.ytmvault.scrobbler.LastFmSessionStore
+import dev.yesandbox.ytmvault.scrobbler.ListenBrainzSessionStore
 import dev.yesandbox.ytmvault.scrobbler.PlatformLastFmSessionStore
+import dev.yesandbox.ytmvault.scrobbler.PlatformListenBrainzSessionStore
 import org.koin.core.module.Module
 import org.koin.dsl.module
 import java.io.File
@@ -32,6 +34,7 @@ fun androidPlatformModule(context: Context): Module =
         single { context.applicationContext }
         single<AuthSessionStore> { PlatformAuthSessionStore(context = get()) }
         single<LastFmSessionStore> { PlatformLastFmSessionStore(context = get()) }
+        single<ListenBrainzSessionStore> { PlatformListenBrainzSessionStore(context = get()) }
         single<VaultDatabaseSession> {
             openVaultDatabaseSession(VaultDatabaseDriverFactory(context = get()))
         }

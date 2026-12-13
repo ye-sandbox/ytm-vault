@@ -143,6 +143,8 @@ private fun buildSettingsActions(viewModel: VaultViewModel): SettingsScreenActio
         onDisconnectLastFm = viewModel::disconnectLastFm,
         onFlushLastFmScrobbles = viewModel::flushLastFmScrobbles,
         onImportLastFmHistory = viewModel::importLastFmHistory,
+        onSaveListenBrainzToken = viewModel::saveListenBrainzToken,
+        onDisconnectListenBrainz = viewModel::disconnectListenBrainz,
         onExportPlaylist = viewModel::exportPlaylist,
         onImportPlaylist = viewModel::importPlaylist,
         onHealAllUnavailable = viewModel::healAllUnavailable,

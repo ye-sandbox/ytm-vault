@@ -235,6 +235,15 @@
     <string name="settings_lastfm_import_history">Import History</string>
     <string name="settings_lastfm_disconnect">Disconnect</string>
     <string name="settings_lastfm_progress_summary">Page %1$d/%2$d · %3$d imported · %4$d skipped</string>
+    <string name="settings_listenbrainz_title">ListenBrainz Scrobbler</string>
+    <string name="settings_listenbrainz_connected_pill">Connected</string>
+    <string name="settings_listenbrainz_disconnected_pill">Not connected</string>
+    <string name="settings_listenbrainz_body">Optional scrobble target alongside local analytics and Last.fm. Paste your ListenBrainz User Token from listenbrainz.org/settings.</string>
+    <string name="settings_listenbrainz_connected_body">ListenBrainz is connected. Playing tracks will submit now-playing updates and listens automatically.</string>
+    <string name="settings_listenbrainz_token_label">ListenBrainz User Token</string>
+    <string name="settings_listenbrainz_token_placeholder">Paste user token…</string>
+    <string name="settings_listenbrainz_save">Save Token</string>
+    <string name="settings_listenbrainz_disconnect">Disconnect</string>
     <string name="settings_portability_title">Portability &amp; Backups</string>
     <string name="settings_portability_badge">4 FORMATS</string>
     <string name="settings_portability_default_body">Export or restore playlists across JSON, ZIP, M3U8, and CSV with zero vendor lock-in.</string>

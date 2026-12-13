@@ -44,6 +44,7 @@ import dev.yesandbox.ytmvault.repository.VaultRepository
 import dev.yesandbox.ytmvault.scrobbler.LastFmImportProgress
 import dev.yesandbox.ytmvault.scrobbler.LastFmScrobbleClient
 import dev.yesandbox.ytmvault.scrobbler.LastFmSessionVault
+import dev.yesandbox.ytmvault.scrobbler.ListenBrainzSessionVault
 import dev.yesandbox.ytmvault.sync.ImmutableSyncEngine
 import dev.yesandbox.ytmvault.sync.PlaylistBrowseIdParser
 import kotlinx.collections.immutable.ImmutableList
@@ -157,6 +158,9 @@ data class VaultUiState(
     val isLastFmBusy: Boolean = false,
     val lastFmImportProgress: LastFmImportProgress? = null,
     val lastFmStatusMessage: String? = null,
+    val isListenBrainzConnected: Boolean = false,
+    val isListenBrainzBusy: Boolean = false,
+    val listenBrainzStatusMessage: String? = null,
     val isPortabilityBusy: Boolean = false,
     val portabilityStatusMessage: String? = null,
     val exploreQuery: String = "",
@@ -211,6 +215,7 @@ class VaultViewModel(
     private val authSessionVault: AuthSessionVault? = null,
     private val lastFmSessionVault: LastFmSessionVault? = null,
     private val lastFmScrobbleClient: LastFmScrobbleClient? = null,
+    private val listenBrainzSessionVault: ListenBrainzSessionVault? = null,
     private val vaultExportImport: VaultExportImport? = null,
     private val autoHealMatcher: AutoHealMatcher? = null,
     private val diagnosticLogger: DiagnosticLogger = NoOpDiagnosticLogger,
@@ -232,6 +237,7 @@ class VaultViewModel(
             authSessionVault = authSessionVault,
             lastFmSessionVault = lastFmSessionVault,
             lastFmScrobbleClient = lastFmScrobbleClient,
+            listenBrainzSessionVault = listenBrainzSessionVault,
             vaultExportImport = vaultExportImport,
             autoHealMatcher = autoHealMatcher,
             onRefreshVaultAndQueue = {
@@ -730,6 +736,14 @@ class VaultViewModel(
 
     fun disconnectLastFm() {
         scope.launch { settingsCoordinator.disconnectLastFm() }
+    }
+
+    fun saveListenBrainzToken(token: String) {
+        scope.launch { settingsCoordinator.saveListenBrainzToken(token) }
+    }
+
+    fun disconnectListenBrainz() {
+        scope.launch { settingsCoordinator.disconnectListenBrainz() }
     }
 
     fun flushLastFmScrobbles() {

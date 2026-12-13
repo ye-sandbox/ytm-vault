@@ -7,7 +7,10 @@
 
 ## Active Task
 
-*(No active task — `[11.1]` completed. Awaiting next task or `[99.1]` release tagging.)*
+### `[12.2]` Android `MediaSessionService` (Media3)
+- [ ] Create `VaultMediaSessionService` extending `androidx.media3.session.MediaSessionService` with `ExoPlayer` and `MediaSession`
+- [ ] Update `composeApp/src/androidMain/AndroidManifest.xml` with `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, and `<service>` declaration
+- [ ] Update `AndroidMedia3AudioPlayer` to connect via `MediaController` (with safe fallback) and publish `MediaMetadata`
 
 ---
 
@@ -29,6 +32,7 @@
 | [09.1] | Spotify-Style Synchronized Lyrics (`LRCLIB` + SQLite Cache + Player UI) | `c23edd9` | 2026-12-13 |
 | [10.1] | Multi-Source Metadata & Catalog Enrichment Pipeline | `HEAD` | 2026-12-13 |
 | [11.1] | Player-First UI/UX Simplification & Automation Hub | `HEAD` | 2026-12-13 |
+| [12.1] | Full ListenBrainz Support (Android + Desktop) | `HEAD` | 2026-12-13 |
 
 ---
 

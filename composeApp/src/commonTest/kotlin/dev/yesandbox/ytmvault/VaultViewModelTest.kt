@@ -29,6 +29,9 @@ import dev.yesandbox.ytmvault.scrobbler.LastFmScrobbleClient
 import dev.yesandbox.ytmvault.scrobbler.LastFmSession
 import dev.yesandbox.ytmvault.scrobbler.LastFmSessionStore
 import dev.yesandbox.ytmvault.scrobbler.LastFmSessionVault
+import dev.yesandbox.ytmvault.scrobbler.ListenBrainzSession
+import dev.yesandbox.ytmvault.scrobbler.ListenBrainzSessionStore
+import dev.yesandbox.ytmvault.scrobbler.ListenBrainzSessionVault
 import dev.yesandbox.ytmvault.sync.ImmutableSyncEngine
 import dev.yesandbox.ytmvault.ui.AccountPlaylistSelection
 import dev.yesandbox.ytmvault.ui.InsightsPeriod
@@ -527,12 +530,60 @@ class VaultViewModelTest {
             testScope.cancel()
         }
 
+    @Test
+    fun `saves and disconnects ListenBrainz token in settings`() =
+        runTest {
+            val testScope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
+            val repo = InMemoryVaultRepository()
+            val mediaProvider = createFakeMediaProvider()
+            val lbStore =
+                object : ListenBrainzSessionStore {
+                    private var session: ListenBrainzSession? = null
+
+                    override suspend fun load(): ListenBrainzSession? = session
+
+                    override suspend fun save(session: ListenBrainzSession) {
+                        this.session = session
+                    }
+
+                    override suspend fun clear() {
+                        session = null
+                    }
+                }
+            val lbVault = ListenBrainzSessionVault(lbStore)
+            val viewModel =
+                createTestViewModel(
+                    repo = repo,
+                    mediaProvider = mediaProvider,
+                    scope = testScope,
+                    listenBrainzSessionVault = lbVault,
+                )
+            advanceUntilIdle()
+
+            assertFalse(viewModel.uiState.value.isListenBrainzConnected)
+
+            viewModel.saveListenBrainzToken("  lb-user-token-xyz  ")
+            advanceUntilIdle()
+
+            assertTrue(viewModel.uiState.value.isListenBrainzConnected)
+            assertEquals("lb-user-token-xyz", lbVault.loadSession()?.userToken)
+
+            viewModel.disconnectListenBrainz()
+            advanceUntilIdle()
+
+            assertFalse(viewModel.uiState.value.isListenBrainzConnected)
+            assertEquals(null, lbVault.loadSession())
+            testScope.cancel()
+        }
+
+    @Suppress("LongParameterList")
     private fun createTestViewModel(
         repo: InMemoryVaultRepository,
         mediaProvider: FakeMediaProvider,
         scope: kotlinx.coroutines.CoroutineScope,
         lyricsProvider: LyricsProvider? = null,
         automationRuleStore: InMemoryAutomationRuleStore = InMemoryAutomationRuleStore(),
+        listenBrainzSessionVault: ListenBrainzSessionVault? = null,
     ): VaultViewModel {
         val httpClient = HttpClient(MockEngine { respondOk("") })
         val blobStore = FakeVaultBlobStore()
@@ -563,6 +614,7 @@ class VaultViewModelTest {
             nowProvider = { Instant.parse("2026-12-10T12:00:00Z").toEpochMilliseconds() },
             lyricsProvider = lyricsProvider,
             automationRuleStore = automationRuleStore,
+            listenBrainzSessionVault = listenBrainzSessionVault,
         )
     }
 }

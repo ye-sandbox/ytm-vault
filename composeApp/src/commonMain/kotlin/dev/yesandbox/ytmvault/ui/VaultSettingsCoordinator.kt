@@ -13,6 +13,8 @@ import dev.yesandbox.ytmvault.portability.VaultExportImport
 import dev.yesandbox.ytmvault.repository.VaultRepository
 import dev.yesandbox.ytmvault.scrobbler.LastFmScrobbleClient
 import dev.yesandbox.ytmvault.scrobbler.LastFmSessionVault
+import dev.yesandbox.ytmvault.scrobbler.ListenBrainzSession
+import dev.yesandbox.ytmvault.scrobbler.ListenBrainzSessionVault
 import dev.yesandbox.ytmvault.sync.PlaylistBrowseIdParser
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,6 +34,7 @@ internal class VaultSettingsCoordinator(
     private val authSessionVault: AuthSessionVault?,
     private val lastFmSessionVault: LastFmSessionVault?,
     private val lastFmScrobbleClient: LastFmScrobbleClient?,
+    private val listenBrainzSessionVault: ListenBrainzSessionVault? = null,
     private val vaultExportImport: VaultExportImport?,
     private val autoHealMatcher: AutoHealMatcher?,
     private val onRefreshVaultAndQueue: () -> Unit,
@@ -41,12 +44,14 @@ internal class VaultSettingsCoordinator(
     suspend fun refreshAccountStatus() {
         val ytSession = authSessionVault?.currentSession()
         val lfmSession = lastFmSessionVault?.loadSession()
+        val lbSession = listenBrainzSessionVault?.loadSession()
         uiState.update {
             it.copy(
                 isYouTubeAuthenticated = ytSession?.hasRequiredCookies() == true,
                 youTubeAuthUser = ytSession?.authUser,
                 isLastFmConnected = lfmSession?.isValid() == true,
                 lastFmUsername = lfmSession?.username,
+                isListenBrainzConnected = lbSession?.isValid() == true,
             )
         }
     }
@@ -144,6 +149,51 @@ internal class VaultSettingsCoordinator(
                 pendingLastFmAuthToken = null,
                 lastFmAuthApprovalUrl = null,
                 lastFmStatusMessage = "Disconnected from Last.fm.",
+            )
+        }
+    }
+
+    suspend fun saveListenBrainzToken(token: String) {
+        val vault = listenBrainzSessionVault ?: return
+        val trimmed = token.trim()
+        if (trimmed.isEmpty()) {
+            uiState.update { it.copy(listenBrainzStatusMessage = "Enter a valid ListenBrainz user token.") }
+            return
+        }
+        uiState.update { it.copy(isListenBrainzBusy = true, listenBrainzStatusMessage = null) }
+        try {
+            val session =
+                ListenBrainzSession(
+                    userToken = trimmed,
+                    updatedAtIso = Instant.fromEpochMilliseconds(nowProvider()).toString(),
+                )
+            vault.saveSession(session)
+            uiState.update {
+                it.copy(
+                    isListenBrainzBusy = false,
+                    isListenBrainzConnected = true,
+                    listenBrainzStatusMessage = "Connected to ListenBrainz.",
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            recordError(DiagnosticStage.SCROBBLER, e.message, e, mapOf("op" to "saveListenBrainzToken"))
+            uiState.update {
+                it.copy(
+                    isListenBrainzBusy = false,
+                    listenBrainzStatusMessage = e.message ?: "Failed to save ListenBrainz token.",
+                )
+            }
+        }
+    }
+
+    suspend fun disconnectListenBrainz() {
+        listenBrainzSessionVault?.clearSession()
+        uiState.update {
+            it.copy(
+                isListenBrainzConnected = false,
+                listenBrainzStatusMessage = "Disconnected from ListenBrainz.",
             )
         }
     }

@@ -100,6 +100,9 @@ fun SettingsScreen(
         )
     }
     val lastFmCard: @Composable () -> Unit = { LastFmAccountSettingsCard(uiState = uiState, actions = actions) }
+    val listenBrainzCard: @Composable () -> Unit = {
+        ListenBrainzAccountSettingsCard(uiState = uiState, actions = actions)
+    }
     val vaultAdvancedCard: @Composable () -> Unit = {
         VaultAdvancedEntryCard(
             pendingJobs = uiState.health.pendingJobs,
@@ -142,6 +145,7 @@ fun SettingsScreen(
                             Column(Modifier.weight(1f), Arrangement.spacedBy(12.dp)) {
                                 ytCard()
                                 lastFmCard()
+                                listenBrainzCard()
                                 vaultAdvancedCard()
                             }
                         }
@@ -158,6 +162,7 @@ fun SettingsScreen(
                 item(key = "automation_card", contentType = "automation") { automationCard() }
                 item(key = "yt_account_card", contentType = "yt_account") { ytCard() }
                 item(key = "lastfm_account_card", contentType = "lastfm_account") { lastFmCard() }
+                item(key = "listenbrainz_account_card", contentType = "listenbrainz_account") { listenBrainzCard() }
                 item(key = "vault_advanced_card", contentType = "vault_advanced") { vaultAdvancedCard() }
             }
         }
