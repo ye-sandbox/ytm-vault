@@ -17,6 +17,7 @@ import dev.yesandbox.ytmvault.lyrics.LyricsProvider
 import dev.yesandbox.ytmvault.repository.VaultRepository
 import dev.yesandbox.ytmvault.sync.ImmutableSyncEngine
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
 import kotlin.time.Clock
 import kotlin.time.Instant
 
@@ -54,33 +55,42 @@ class BackgroundAutomationRunner(
     private val diagnosticLogger: DiagnosticLogger = NoOpDiagnosticLogger,
     private val nowProvider: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) {
+    private val executionMutex = Mutex()
+
     /**
      * Runs one bounded automation pass under the active [rules] and current environment.
      */
     suspend fun runCycle(rules: AutomationRules = ruleStore.load()): AutomationRunSummary {
-        val env = environmentProvider.currentEnvironment()
-        val blockedReason = checkConstraints(rules, env)
-        if (blockedReason != null) {
-            return AutomationRunSummary(skippedReason = blockedReason)
+        if (!executionMutex.tryLock()) {
+            return AutomationRunSummary(skippedReason = "Automation already running")
         }
-
-        val synced = if (rules.autoSync) runAutoSync() else 0
-        val healed = if (rules.silentAutoHeal) runSilentAutoHeal() else 0
-        val downloaded = if (rules.autoDownload) runAutoDownload() else 0
-        val (enriched, lyrics) =
-            if (rules.autoEnrichMetadataAndLyrics) {
-                runAutoEnrichMetadataAndLyrics()
+        try {
+            val env = environmentProvider.currentEnvironment()
+            val blockedReason = checkConstraints(rules, env)
+            return if (blockedReason != null) {
+                AutomationRunSummary(skippedReason = blockedReason)
             } else {
-                0 to 0
-            }
+                val synced = if (rules.autoSync) runAutoSync() else 0
+                val healed = if (rules.silentAutoHeal) runSilentAutoHeal() else 0
+                val downloaded = if (rules.autoDownload) runAutoDownload() else 0
+                val (enriched, lyrics) =
+                    if (rules.autoEnrichMetadataAndLyrics) {
+                        runAutoEnrichMetadataAndLyrics()
+                    } else {
+                        0 to 0
+                    }
 
-        return AutomationRunSummary(
-            syncedPlaylists = synced,
-            healedTracks = healed,
-            downloadedTracks = downloaded,
-            enrichedTracks = enriched,
-            fetchedLyrics = lyrics,
-        )
+                AutomationRunSummary(
+                    syncedPlaylists = synced,
+                    healedTracks = healed,
+                    downloadedTracks = downloaded,
+                    enrichedTracks = enriched,
+                    fetchedLyrics = lyrics,
+                )
+            }
+        } finally {
+            executionMutex.unlock()
+        }
     }
 
     private fun checkConstraints(

@@ -6,6 +6,9 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import dev.yesandbox.ytmvault.analytics.DesktopPeriodicReportScheduler
 import dev.yesandbox.ytmvault.analytics.PeriodicReportGenerator
+import dev.yesandbox.ytmvault.automation.AutomationRuleStore
+import dev.yesandbox.ytmvault.automation.BackgroundAutomationRunner
+import dev.yesandbox.ytmvault.automation.DesktopAutomationScheduler
 import dev.yesandbox.ytmvault.di.appModule
 import dev.yesandbox.ytmvault.di.desktopPlatformModule
 import dev.yesandbox.ytmvault.di.sharedModule
@@ -30,8 +33,17 @@ fun main() {
         }
         installUncaughtCrashLogger()
         val koin = GlobalContext.get()
+        val appScope = koin.get<CoroutineScope>()
         koin.getOrNull<PeriodicReportGenerator>()?.let { generator ->
-            DesktopPeriodicReportScheduler(generator).start(koin.get<CoroutineScope>())
+            DesktopPeriodicReportScheduler(generator).start(appScope)
+        }
+        val automationRunner = koin.getOrNull<BackgroundAutomationRunner>()
+        val automationRuleStore = koin.getOrNull<AutomationRuleStore>()
+        if (automationRunner != null && automationRuleStore != null) {
+            DesktopAutomationScheduler(
+                runner = automationRunner,
+                ruleStore = automationRuleStore,
+            ).start(appScope)
         }
     }
     application {

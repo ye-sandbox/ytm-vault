@@ -2,6 +2,7 @@ package dev.yesandbox.ytmvault.di
 
 import dev.yesandbox.ytmvault.analytics.PeriodicReportGenerator
 import dev.yesandbox.ytmvault.automation.AutomationRuleStore
+import dev.yesandbox.ytmvault.automation.AutomationScheduleUpdater
 import dev.yesandbox.ytmvault.automation.BackgroundAutomationRunner
 import dev.yesandbox.ytmvault.automation.InMemoryAutomationRuleStore
 import dev.yesandbox.ytmvault.catalog.ListenBrainzScrobbleClient
@@ -60,6 +61,7 @@ val appModule: Module =
                 automationRuleStore = getOrNull<AutomationRuleStore>() ?: InMemoryAutomationRuleStore(),
                 userPreferencesStore = getOrNull<VaultUserPreferencesStore>() ?: InMemoryVaultUserPreferencesStore(),
                 automationRunner = getOrNull<BackgroundAutomationRunner>(),
+                automationScheduleUpdater = getOrNull<AutomationScheduleUpdater>(),
                 periodicReportGenerator = getOrNull<PeriodicReportGenerator>(),
             )
         }

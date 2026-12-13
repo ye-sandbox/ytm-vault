@@ -2,6 +2,7 @@ package dev.yesandbox.ytmvault.ui
 
 import dev.yesandbox.ytmvault.automation.AutomationRuleStore
 import dev.yesandbox.ytmvault.automation.AutomationRules
+import dev.yesandbox.ytmvault.automation.AutomationScheduleUpdater
 import dev.yesandbox.ytmvault.automation.BackgroundAutomationRunner
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -13,10 +14,12 @@ internal class VaultAutomationCoordinator(
     private val uiState: MutableStateFlow<VaultUiState>,
     private val ruleStore: AutomationRuleStore,
     private val runner: BackgroundAutomationRunner?,
+    private val scheduleUpdater: AutomationScheduleUpdater? = null,
     private val onRefreshAfterRun: () -> Unit,
 ) {
     fun updateRules(rules: AutomationRules) {
         ruleStore.save(rules)
+        scheduleUpdater?.syncSchedule(rules)
         uiState.update { it.copy(automationRules = rules, automationStatusMessage = null) }
     }
 

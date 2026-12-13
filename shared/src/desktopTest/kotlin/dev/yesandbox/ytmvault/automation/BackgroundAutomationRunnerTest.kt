@@ -20,6 +20,8 @@ import dev.yesandbox.ytmvault.sync.ImmutableSyncEngine
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respondOk
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import java.io.File
 import java.nio.file.Files
@@ -146,6 +148,60 @@ class BackgroundAutomationRunnerTest {
                 val cachedLyrics = repo.getTrackLyrics("vid-night")
                 assertNotNull(cachedLyrics)
                 assertTrue(cachedLyrics.isSynced)
+            } finally {
+                tempDir.deleteRecursively()
+            }
+        }
+
+    @Test
+    fun runCycleSkipsConcurrentInvocationWhileActive() =
+        runTest {
+            val tempDir = Files.createTempDirectory("ytmvault-auto-mutex").toFile()
+            try {
+                val repo =
+                    SqlDelightVaultRepository(
+                        openVaultDatabaseSession(
+                            VaultDatabaseDriverFactory(databaseDir = tempDir),
+                            dbName = "auto-mutex.db",
+                        ),
+                        vaultJson,
+                    )
+                val firstEntered = CompletableDeferred<Unit>()
+                val releaseFirst = CompletableDeferred<Unit>()
+                var callCount = 0
+                val runner =
+                    createRunner(
+                        repo = repo,
+                        tempDir = tempDir,
+                        envProvider = {
+                            callCount++
+                            if (callCount == 1) {
+                                firstEntered.complete(Unit)
+                                releaseFirst.await()
+                            }
+                            AutomationEnvironmentSnapshot()
+                        },
+                    )
+                val rules =
+                    AutomationRules(
+                        autoSync = false,
+                        autoDownload = false,
+                        autoEnrichMetadataAndLyrics = false,
+                        silentAutoHeal = false,
+                    )
+
+                val firstJob = async { runner.runCycle(rules) }
+                firstEntered.await()
+
+                val concurrentSummary = runner.runCycle(rules)
+                assertEquals("Automation already running", concurrentSummary.skippedReason)
+
+                releaseFirst.complete(Unit)
+                val firstSummary = firstJob.await()
+                assertNull(firstSummary.skippedReason)
+
+                val subsequentSummary = runner.runCycle(rules)
+                assertNull(subsequentSummary.skippedReason)
             } finally {
                 tempDir.deleteRecursively()
             }

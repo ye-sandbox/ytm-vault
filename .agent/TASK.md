@@ -7,7 +7,7 @@
 
 ## Active Task
 
-*(No active task — `[14.1]` completed. Awaiting next task or `[99.1]` release tagging.)*
+*(No active task — `[14.2]` completed. Awaiting next task or `[99.1]` release tagging.)*
 
 ---
 
@@ -15,6 +15,7 @@
 
 | Task | Title | Commit(s) | Date |
 |---|---|---|---|
+| [14.2] | Periodic Background Automation Scheduling (Android + Desktop) | `HEAD` | 2026-12-13 |
 | [14.1] | Reorganized & Customizable Settings Hub | `HEAD` | 2026-12-13 |
 | [00.0] | Initial greenfield scaffolding & architecture documentation | `5fa70d3` | 2026-12-08 |
 | [00.1] | Project Bootstrap & Stack Setup | `93f787d` | 2026-12-08 |

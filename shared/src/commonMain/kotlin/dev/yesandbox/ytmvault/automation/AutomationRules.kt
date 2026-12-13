@@ -21,7 +21,19 @@ data class AutomationRules(
     val weeklyReportEnabled: Boolean = false,
     val monthlyReportEnabled: Boolean = false,
     val reportSourceFilter: InsightsSourceFilter = InsightsSourceFilter.ALL_SOURCES,
-)
+) {
+    /**
+     * Returns `true` when at least one background automation task is enabled.
+     */
+    fun hasAnyActiveTask(): Boolean = autoSync || autoDownload || autoEnrichMetadataAndLyrics || silentAutoHeal
+}
+
+/**
+ * Synchronizes platform background scheduling (e.g., Android WorkManager) when [AutomationRules] change.
+ */
+fun interface AutomationScheduleUpdater {
+    fun syncSchedule(rules: AutomationRules)
+}
 
 /**
  * Persistence contract for [AutomationRules].

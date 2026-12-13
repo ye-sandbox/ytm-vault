@@ -4,6 +4,8 @@ import android.content.Context
 import dev.yesandbox.ytmvault.auth.AuthSessionStore
 import dev.yesandbox.ytmvault.auth.PlatformAuthSessionStore
 import dev.yesandbox.ytmvault.automation.AutomationRuleStore
+import dev.yesandbox.ytmvault.automation.AutomationScheduleUpdater
+import dev.yesandbox.ytmvault.automation.BackgroundAutomationWorkScheduler
 import dev.yesandbox.ytmvault.db.VaultDatabaseDriverFactory
 import dev.yesandbox.ytmvault.db.VaultDatabaseSession
 import dev.yesandbox.ytmvault.db.openVaultDatabaseSession
@@ -83,4 +85,5 @@ fun androidPlatformModule(context: Context): Module =
         single<VaultThemePreferencesStore> { FileVaultThemePreferencesStore(context = get()) }
         single<VaultUserPreferencesStore> { FileVaultUserPreferencesStore(context = get()) }
         single<AutomationRuleStore> { FileAutomationRuleStore(context = get()) }
+        single<AutomationScheduleUpdater> { BackgroundAutomationWorkScheduler(context = get()) }
     }

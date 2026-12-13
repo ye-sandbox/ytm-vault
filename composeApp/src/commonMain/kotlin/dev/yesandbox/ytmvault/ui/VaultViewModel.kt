@@ -8,6 +8,7 @@ import dev.yesandbox.ytmvault.auth.YouTubeLoginResult
 import dev.yesandbox.ytmvault.autoheal.AutoHealMatcher
 import dev.yesandbox.ytmvault.automation.AutomationRuleStore
 import dev.yesandbox.ytmvault.automation.AutomationRules
+import dev.yesandbox.ytmvault.automation.AutomationScheduleUpdater
 import dev.yesandbox.ytmvault.automation.BackgroundAutomationRunner
 import dev.yesandbox.ytmvault.automation.InMemoryAutomationRuleStore
 import dev.yesandbox.ytmvault.diagnostics.DiagnosticEnvironment
@@ -249,6 +250,7 @@ class VaultViewModel(
     private val automationRuleStore: AutomationRuleStore = InMemoryAutomationRuleStore(),
     private val userPreferencesStore: VaultUserPreferencesStore = InMemoryVaultUserPreferencesStore(),
     private val automationRunner: BackgroundAutomationRunner? = null,
+    private val automationScheduleUpdater: AutomationScheduleUpdater? = null,
     private val periodicReportGenerator: PeriodicReportGenerator? = null,
 ) {
     private val _uiState =
@@ -303,6 +305,7 @@ class VaultViewModel(
             uiState = _uiState,
             ruleStore = automationRuleStore,
             runner = automationRunner,
+            scheduleUpdater = automationScheduleUpdater,
             onRefreshAfterRun = {
                 refreshVault()
                 refreshQueue()
