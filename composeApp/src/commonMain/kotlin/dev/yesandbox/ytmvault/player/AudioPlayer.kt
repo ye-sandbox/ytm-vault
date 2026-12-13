@@ -100,6 +100,7 @@ interface AudioPlayer {
         source: String,
         title: String,
         artist: String,
+        cacheKey: String? = null,
     )
 
     suspend fun pause()

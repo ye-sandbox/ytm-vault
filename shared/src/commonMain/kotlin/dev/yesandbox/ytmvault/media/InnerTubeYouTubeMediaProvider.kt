@@ -24,6 +24,7 @@ fun interface StreamFallbackResolver {
 class InnerTubeYouTubeMediaProvider(
     private val innerTubeClient: InnerTubeClient,
     private val fallbackResolver: StreamFallbackResolver? = null,
+    private val streamCache: StreamCache? = null,
 ) : YouTubeMediaProvider {
     override suspend fun searchTracks(
         query: String,
@@ -41,6 +42,8 @@ class InnerTubeYouTubeMediaProvider(
         videoId: String,
         allowAuthenticatedSession: Boolean,
     ): AudioStream? {
+        streamCache?.get(videoId, allowAuthenticatedSession)?.let { return it }
+
         val publicStream =
             runCatching {
                 innerTubeClient.resolveAudioStream(videoId = videoId, useAuth = false)
@@ -55,11 +58,16 @@ class InnerTubeYouTubeMediaProvider(
                 null
             }
 
-        return publicStream
-            ?: authStream
-            ?: fallbackResolver?.resolveAudioStream(
-                videoId = videoId,
-                allowAuthenticatedSession = allowAuthenticatedSession,
-            )
+        val resolved =
+            publicStream
+                ?: authStream
+                ?: fallbackResolver?.resolveAudioStream(
+                    videoId = videoId,
+                    allowAuthenticatedSession = allowAuthenticatedSession,
+                )
+        if (resolved != null) {
+            streamCache?.put(resolved)
+        }
+        return resolved
     }
 }

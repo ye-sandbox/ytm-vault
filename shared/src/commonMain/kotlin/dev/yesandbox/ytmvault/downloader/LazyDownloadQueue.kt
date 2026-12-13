@@ -12,6 +12,7 @@ import dev.yesandbox.ytmvault.domain.DownloadStatus
 import dev.yesandbox.ytmvault.domain.RemoteStatus
 import dev.yesandbox.ytmvault.domain.Track
 import dev.yesandbox.ytmvault.domain.YouTubeMediaProvider
+import dev.yesandbox.ytmvault.media.StreamCache
 import dev.yesandbox.ytmvault.portability.VaultBlobStore
 import dev.yesandbox.ytmvault.repository.VaultRepository
 import dev.yesandbox.ytmvault.util.VaultIds
@@ -91,8 +92,11 @@ class LazyDownloadQueue(
         if (maxInclusive <= minVal) minVal else Random.nextLong(minVal, maxInclusive + 1)
     },
     private val diagnosticLogger: DiagnosticLogger = NoOpDiagnosticLogger,
+    private val streamMediaCache: StreamMediaCache = NoOpStreamMediaCache,
+    private val streamCache: StreamCache? = null,
 ) {
     private val executionMutex = Mutex()
+    private var pendingRateLimitCooldownMs: Long = 0L
 
     suspend fun enqueue(
         videoId: String,
@@ -135,7 +139,11 @@ class LazyDownloadQueue(
 
         while (true) {
             val preDelayMs =
-                if (processedAny) {
+                if (pendingRateLimitCooldownMs > 0L) {
+                    val cooldown = pendingRateLimitCooldownMs
+                    pendingRateLimitCooldownMs = 0L
+                    cooldown
+                } else if (processedAny) {
                     randomLong(MIN_INTER_DOWNLOAD_JITTER_MS, MAX_INTER_DOWNLOAD_JITTER_MS)
                 } else {
                     0L
@@ -195,6 +203,14 @@ class LazyDownloadQueue(
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (error: HttpDownloadException) {
+            if (error.statusCode == HTTP_FORBIDDEN || error.statusCode == HTTP_GONE) {
+                streamCache?.invalidate(job.videoId)
+            }
+            if (error.statusCode == HTTP_TOO_MANY_REQUESTS) {
+                pendingRateLimitCooldownMs =
+                    (error.retryAfterMs ?: DEFAULT_RATE_LIMIT_COOLDOWN_MS)
+                        .coerceIn(MIN_RATE_LIMIT_COOLDOWN_MS, MAX_RATE_LIMIT_COOLDOWN_MS)
+            }
             recordDownloadError(job, error, mapOf("httpStatus" to error.statusCode.toString()))
             handleJobFailure(
                 job = job,
@@ -262,25 +278,47 @@ class LazyDownloadQueue(
         job: DownloadJob,
         track: Track,
     ): DownloadAttemptResult.Completed {
-        val resolved = resolveTrackStreamWithAutoHeal(track)
-        val stream = resolved.stream
-        val effectiveTrack = resolved.track
-        val audioBytes = fetchBinary(stream.streamUrl)
-        val coverResult = fetchCoverBestEffort(effectiveTrack.thumbnailUrl)
+        val cacheKey = track.replacementVideoId ?: track.videoId
+        val cachedMedia = streamMediaCache.readCompleteAudio(cacheKey)
+        val effectiveTrack: Track
+        val stream: AudioStream
+        val audioBytes: ByteArray
+        val usedAuthenticatedSession: Boolean
+
+        if (cachedMedia != null) {
+            effectiveTrack = track
+            stream =
+                AudioStream(
+                    videoId = cacheKey,
+                    streamUrl = "cache://$cacheKey",
+                    codec = cachedMedia.codec,
+                    bitrateKbps = cachedMedia.bitrateKbps,
+                    requiresAuthSession = false,
+                )
+            audioBytes = cachedMedia.bytes
+            usedAuthenticatedSession = false
+        } else {
+            val resolved = resolveTrackStreamWithAutoHeal(track)
+            effectiveTrack = resolved.track
+            stream = resolved.stream
+            audioBytes = fetchBinary(stream.streamUrl)
+            usedAuthenticatedSession = resolved.usedAuthenticatedSession
+        }
+
+        val coverResult = fetchCoverBestEffort(effectiveTrack.hdCoverUrl ?: effectiveTrack.thumbnailUrl)
         val extension = mapCodecToExtension(stream.codec)
-        val taggedAudio =
-            tagger.embedTags(
-                audioBytes = audioBytes,
-                extension = extension,
-                metadata =
-                    AudioTagMetadata(
-                        title = effectiveTrack.title,
-                        artists = effectiveTrack.artists,
-                        album = effectiveTrack.album,
-                        coverBytes = coverResult?.bytes,
-                        coverMimeType = coverResult?.mimeType ?: DEFAULT_COVER_MIME,
-                    ),
+        val tagMetadata =
+            AudioTagMetadata(
+                title = effectiveTrack.title,
+                artists = effectiveTrack.artists,
+                album = effectiveTrack.album,
+                year = effectiveTrack.releaseYear,
+                genre = effectiveTrack.genre,
+                isrc = effectiveTrack.isrc,
+                coverBytes = coverResult?.bytes,
+                coverMimeType = coverResult?.mimeType ?: DEFAULT_COVER_MIME,
             )
+        val taggedAudio = tagger.embedTags(audioBytes = audioBytes, extension = extension, metadata = tagMetadata)
         val localAudioPath =
             persistTrackAssetsAndState(
                 job = job,
@@ -294,7 +332,7 @@ class LazyDownloadQueue(
             jobId = job.id,
             videoId = effectiveTrack.videoId,
             localAudioPath = localAudioPath,
-            usedAuthenticatedSession = resolved.usedAuthenticatedSession,
+            usedAuthenticatedSession = usedAuthenticatedSession,
         )
     }
 
@@ -551,6 +589,12 @@ class LazyDownloadQueue(
         const val MAX_INTER_DOWNLOAD_JITTER_MS = 6_000L
         const val BASE_BACKOFF_MS = 5_000L
         const val MAX_BACKOFF_MS = 60_000L
+        const val DEFAULT_RATE_LIMIT_COOLDOWN_MS = 15_000L
+        const val MIN_RATE_LIMIT_COOLDOWN_MS = 5_000L
+        const val MAX_RATE_LIMIT_COOLDOWN_MS = 120_000L
+        private const val HTTP_FORBIDDEN = 403
+        private const val HTTP_GONE = 410
+        private const val HTTP_TOO_MANY_REQUESTS = 429
         private const val DEFAULT_COVER_MIME = "image/jpeg"
     }
 }

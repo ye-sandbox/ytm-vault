@@ -12,8 +12,11 @@ import dev.yesandbox.ytmvault.domain.RemotePlaylistSnapshot
 import dev.yesandbox.ytmvault.domain.RemoteStatus
 import dev.yesandbox.ytmvault.domain.RemoteTrack
 import dev.yesandbox.ytmvault.domain.YouTubeMediaProvider
+import dev.yesandbox.ytmvault.downloader.CachedStreamMedia
 import dev.yesandbox.ytmvault.downloader.DownloadAttemptResult
 import dev.yesandbox.ytmvault.downloader.LazyDownloadQueue
+import dev.yesandbox.ytmvault.downloader.NoOpStreamMediaCache
+import dev.yesandbox.ytmvault.downloader.StreamMediaCache
 import dev.yesandbox.ytmvault.portability.PlatformVaultBlobStore
 import dev.yesandbox.ytmvault.repository.SqlDelightVaultRepository
 import io.ktor.client.engine.mock.MockEngine
@@ -335,6 +338,118 @@ class LazyDownloadQueueTest {
             }
         }
 
+    @Test
+    fun promotesCompleteStreamCacheWithoutNetworkRequests() =
+        runTest {
+            var httpCalls = 0
+            val mockEngine =
+                MockEngine {
+                    httpCalls++
+                    respond(content = "error", status = HttpStatusCode.InternalServerError)
+                }
+            var resolveCalls = 0
+            val provider =
+                object : YouTubeMediaProvider {
+                    override suspend fun searchTracks(
+                        query: String,
+                        limit: Int,
+                    ): ImmutableList<RemoteTrack> = persistentListOf()
+
+                    override suspend fun fetchPlaylist(browseId: String): RemotePlaylistSnapshot = error("Unused")
+
+                    override suspend fun resolveAudioStream(
+                        videoId: String,
+                        allowAuthenticatedSession: Boolean,
+                    ): AudioStream? {
+                        resolveCalls++
+                        return null
+                    }
+                }
+            val cache =
+                object : StreamMediaCache {
+                    override suspend fun readCompleteAudio(videoId: String): CachedStreamMedia? =
+                        if (videoId == "vid_cached_stream") {
+                            CachedStreamMedia(
+                                bytes = buildMinimalOpusStream(),
+                                codec = "opus",
+                                bitrateKbps = 128,
+                            )
+                        } else {
+                            null
+                        }
+                }
+
+            withQueueEnv(mediaProvider = provider, mockEngine = mockEngine, streamMediaCache = cache) { env ->
+                env.seedTrack("vid_cached_stream", "Streamed Track", listOf("Artist"), 200)
+                env.queue.enqueue("vid_cached_stream")
+
+                val completed = assertIs<DownloadAttemptResult.Completed>(env.queue.processNext())
+                assertEquals("vid_cached_stream", completed.videoId)
+                assertEquals(0, resolveCalls)
+                assertEquals(0, httpCalls)
+                assertTrue(File(completed.localAudioPath).isFile)
+            }
+        }
+
+    @Test
+    fun appliesRateLimitCooldownOnHttp429BeforeNextJob() =
+        runTest {
+            val delays = mutableListOf<Long>()
+            val mockEngine =
+                MockEngine { request ->
+                    if (request.url.encodedPath.contains("429")) {
+                        respond(
+                            content = "rate limited",
+                            status = HttpStatusCode.TooManyRequests,
+                            headers = headersOf(HttpHeaders.RetryAfter, "25"),
+                        )
+                    } else {
+                        respond(
+                            content = buildMinimalOpusStream(),
+                            status = HttpStatusCode.OK,
+                            headers = headersOf(HttpHeaders.ContentType, "audio/ogg"),
+                        )
+                    }
+                }
+            val provider =
+                object : YouTubeMediaProvider {
+                    override suspend fun searchTracks(
+                        query: String,
+                        limit: Int,
+                    ): ImmutableList<RemoteTrack> = persistentListOf()
+
+                    override suspend fun fetchPlaylist(browseId: String): RemotePlaylistSnapshot = error("Unused")
+
+                    override suspend fun resolveAudioStream(
+                        videoId: String,
+                        allowAuthenticatedSession: Boolean,
+                    ): AudioStream =
+                        AudioStream(
+                            videoId = videoId,
+                            streamUrl = "https://cdn.example/$videoId.opus",
+                            codec = "opus",
+                            bitrateKbps = 128,
+                            requiresAuthSession = false,
+                        )
+                }
+
+            withQueueEnv(
+                mediaProvider = provider,
+                mockEngine = mockEngine,
+                delayFn = { ms -> delays += ms },
+            ) { env ->
+                env.seedTrack("vid_429", "First", listOf("Artist"), 180)
+                env.seedTrack("vid_ok", "Second", listOf("Artist"), 180)
+                env.queue.enqueue("vid_429", priority = 10)
+                env.queue.enqueue("vid_ok", priority = 1)
+
+                val summary = env.queue.drainQueue()
+                assertEquals(1, summary.completedCount)
+                assertEquals(1, summary.retryScheduledCount)
+                assertTrue(delays.contains(25_000L))
+            }
+        }
+
     @Suppress("LongParameterList")
     private suspend fun withQueueEnv(
         mediaProvider: YouTubeMediaProvider,
@@ -342,6 +457,7 @@ class LazyDownloadQueueTest {
         nowProvider: () -> Long = { 1_700_000_000_000L },
         delayFn: suspend (Long) -> Unit = {},
         randomLong: (Long, Long) -> Long = { min, _ -> min },
+        streamMediaCache: StreamMediaCache = NoOpStreamMediaCache,
         block: suspend (QueueEnv) -> Unit,
     ) {
         val tempDir = Files.createTempDirectory("ytmvault_queue_test").toFile()
@@ -368,6 +484,7 @@ class LazyDownloadQueueTest {
                     nowProvider = nowProvider,
                     delayFn = delayFn,
                     randomLong = randomLong,
+                    streamMediaCache = streamMediaCache,
                 )
             block(QueueEnv(session, repository, queue))
         } finally {

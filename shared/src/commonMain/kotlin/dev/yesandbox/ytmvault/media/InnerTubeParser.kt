@@ -134,7 +134,11 @@ internal object InnerTubeParser {
                 title = title,
                 artists = extractArtists(secondaryRuns).toImmutableList(),
                 album = extractAlbum(secondaryRuns),
-                durationSec = extractDurationSec(secondaryRuns) ?: extractDurationFromFixedColumns(item) ?: 0,
+                durationSec =
+                    extractDurationFromFixedColumns(item)
+                        ?: extractDurationFromFlexColumns(flexColumns)
+                        ?: extractDurationFromItemMetadata(item)
+                        ?: 0,
                 thumbnailUrl = extractMusicThumbnailUrl(item["thumbnail"]),
             )
         }
@@ -207,12 +211,23 @@ internal object InnerTubeParser {
             }
         }
 
-    private fun extractDurationSec(runs: List<JsonObject>): Int? =
-        runs
-            .lastOrNull()
-            ?.get("text")
-            ?.primitiveContentOrNull()
-            ?.let(::parseDurationText)
+    private fun extractDurationFromFlexColumns(flexColumns: List<JsonElement>): Int? =
+        // Skip column 0 (track title) so titles like "4:33" are not treated as durations.
+        flexColumns.drop(1).asReversed().firstNotNullOfOrNull { column ->
+            val fromRuns =
+                extractFlexColumnRuns(column).asReversed().firstNotNullOfOrNull { run ->
+                    run["text"]?.primitiveContentOrNull()?.let(::parseDurationText)
+                }
+            val fromColumnText =
+                column
+                    .objOrNull()
+                    ?.get("musicResponsiveListItemFlexColumnRenderer")
+                    ?.objOrNull()
+                    ?.get("text")
+                    ?.let(::extractRunsText)
+                    ?.let(::parseDurationText)
+            fromRuns ?: fromColumnText
+        }
 
     private fun extractDurationFromFixedColumns(item: JsonObject): Int? {
         val fixedColumns = item["fixedColumns"]?.arrayOrNull() ?: return null
@@ -228,15 +243,29 @@ internal object InnerTubeParser {
             text?.let(::parseDurationText)
         }
     }
+
+    private fun extractDurationFromItemMetadata(item: JsonObject): Int? =
+        item["lengthSeconds"]?.primitiveContentOrNull()?.toIntOrNull()?.takeIf { it > 0 }
+            ?: item["playlistItemData"]
+                ?.objOrNull()
+                ?.get("lengthSeconds")
+                ?.primitiveContentOrNull()
+                ?.toIntOrNull()
+                ?.takeIf { it > 0 }
 }
 
 private fun parseDurationText(raw: String): Int? {
     val trimmed = raw.trim()
-    if (!trimmed.contains(':')) return null
-    val parts = trimmed.split(':').mapNotNull { it.toIntOrNull() }
-    return when (parts.size) {
-        2 -> parts[0] * 60 + parts[1]
-        3 -> parts[0] * 3600 + parts[1] * 60 + parts[2]
+    val parts =
+        if (trimmed.contains(':')) {
+            trimmed.split(':').mapNotNull { it.trim().toIntOrNull() }
+        } else {
+            emptyList()
+        }
+    return when {
+        parts.any { it < 0 } -> null
+        parts.size == 2 && parts[1] < 60 -> parts[0] * 60 + parts[1]
+        parts.size == 3 && parts[1] < 60 && parts[2] < 60 -> parts[0] * 3600 + parts[1] * 60 + parts[2]
         else -> null
     }
 }

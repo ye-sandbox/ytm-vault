@@ -8,6 +8,7 @@ import dev.yesandbox.ytmvault.di.vaultJson
 import dev.yesandbox.ytmvault.domain.AudioStream
 import dev.yesandbox.ytmvault.media.InnerTubeClient
 import dev.yesandbox.ytmvault.media.InnerTubeYouTubeMediaProvider
+import dev.yesandbox.ytmvault.media.StreamCache
 import dev.yesandbox.ytmvault.media.StreamFallbackResolver
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -199,6 +200,59 @@ class InnerTubeYouTubeMediaProviderTest {
             assertEquals("Auto playlist", playlists[0].subtitle)
             assertEquals("VLPL_MY_LIST", playlists[1].browseId)
             assertEquals("Roadtrip", playlists[1].title)
+        }
+
+    @Test
+    fun `parsePlaylistSnapshot extracts durations from flexColumns and lengthSeconds`() =
+        runTest {
+            val engine =
+                MockEngine {
+                    respond(
+                        content = MULTI_LAYOUT_PLAYLIST_JSON,
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                    )
+                }
+            val provider = createProvider(engine = engine, session = null)
+            val snapshot = provider.fetchPlaylist("PLmulti")
+
+            assertEquals(3, snapshot.tracks.size)
+            assertEquals(202, snapshot.tracks[0].durationSec) // from third flexColumn "3:22"
+            assertEquals(375, snapshot.tracks[1].durationSec) // from lengthSeconds "375", ignoring title "4:33"
+            assertEquals(3661, snapshot.tracks[2].durationSec) // from fixedColumns "1:01:01"
+        }
+
+    @Test
+    fun `resolveAudioStream reuses StreamCache within TTL and refreshes after expiry`() =
+        runTest {
+            var playerCalls = 0
+            val engine =
+                MockEngine {
+                    playerCalls++
+                    respond(
+                        content = PLAYER_OK_JSON,
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                    )
+                }
+            var nowMs = 1_000L
+            val cache = StreamCache(ttlMs = 60_000L, nowProvider = { nowMs })
+            val vault = AuthSessionVault(store = InMemoryAuthSessionStore(null))
+            val provider =
+                InnerTubeYouTubeMediaProvider(
+                    innerTubeClient = InnerTubeClient(createSharedHttpClient(engine), vault, vaultJson),
+                    streamCache = cache,
+                )
+
+            val first = provider.resolveAudioStream("vid_cached", allowAuthenticatedSession = true)
+            val second = provider.resolveAudioStream("vid_cached", allowAuthenticatedSession = true)
+            assertNotNull(first)
+            assertEquals(first, second)
+            assertEquals(1, playerCalls)
+
+            nowMs += 60_001L
+            provider.resolveAudioStream("vid_cached", allowAuthenticatedSession = true)
+            assertEquals(2, playerCalls)
         }
 
     private fun createProvider(
@@ -437,6 +491,70 @@ class InnerTubeYouTubeMediaProviderTest {
                                         "navigationEndpoint": {
                                           "browseEndpoint": { "browseId": "VLPL_MY_LIST" }
                                         }
+                                      }
+                                    }
+                                  ]
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+            """.trimIndent()
+
+        private val MULTI_LAYOUT_PLAYLIST_JSON =
+            """
+            {
+              "header": {
+                "musicResponsiveHeaderRenderer": {
+                  "title": { "runs": [{ "text": "Mixed Layouts" }] }
+                }
+              },
+              "contents": {
+                "singleColumnBrowseResultsRenderer": {
+                  "tabs": [
+                    {
+                      "tabRenderer": {
+                        "content": {
+                          "sectionListRenderer": {
+                            "contents": [
+                              {
+                                "musicPlaylistShelfRenderer": {
+                                  "contents": [
+                                    {
+                                      "musicResponsiveListItemRenderer": {
+                                        "playlistItemData": { "videoId": "vid_flex3" },
+                                        "flexColumns": [
+                                          { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Do not go, my love" }] } } },
+                                          { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Elizabeth Bailey" }] } } },
+                                          { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "3:22" }] } } }
+                                        ]
+                                      }
+                                    },
+                                    {
+                                      "musicResponsiveListItemRenderer": {
+                                        "playlistItemData": { "videoId": "vid_len_sec", "lengthSeconds": "375" },
+                                        "flexColumns": [
+                                          { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "4:33" }] } } },
+                                          { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "John Cage" }] } } }
+                                        ]
+                                      }
+                                    },
+                                    {
+                                      "musicResponsiveListItemRenderer": {
+                                        "playlistItemData": { "videoId": "vid_fixed_hms" },
+                                        "flexColumns": [
+                                          { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Long Set" }] } } },
+                                          { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "DJ" }] } } }
+                                        ],
+                                        "fixedColumns": [
+                                          { "musicResponsiveListItemFixedColumnRenderer": { "text": { "simpleText": "1:01:01" } } }
+                                        ]
                                       }
                                     }
                                   ]

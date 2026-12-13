@@ -167,4 +167,60 @@ class PlayerControllerTest {
             controller.cycleRepeatMode()
             assertEquals(RepeatMode.OFF, controller.state.value.repeatMode)
         }
+
+    @Test
+    fun `updates queue item and persists duration when backend reports duration for zero-duration track`() =
+        runTest {
+            val testScope = CoroutineScope(coroutineContext + SupervisorJob())
+            val player = FakeAudioPlayer()
+            val repo = InMemoryVaultRepository()
+            repo.tracks +=
+                dev.yesandbox.ytmvault.domain.Track(
+                    videoId = "v_zero",
+                    replacementVideoId = null,
+                    title = "Unknown Duration",
+                    artists = kotlinx.collections.immutable.persistentListOf("Artist"),
+                    album = null,
+                    durationSec = 0,
+                    thumbnailUrl = null,
+                    remoteStatus = dev.yesandbox.ytmvault.domain.RemoteStatus.AVAILABLE,
+                    localAudioPath = "/vault/audio/v_zero.opus",
+                    localCoverPath = null,
+                    audioCodec = "opus",
+                    bitrateKbps = 128,
+                    fileSha256 = null,
+                    downloadedAt = null,
+                    createdAt = "2026-12-13T00:00:00Z",
+                    updatedAt = "2026-12-13T00:00:00Z",
+                )
+
+            val controller =
+                PlayerController(
+                    audioPlayer = player,
+                    mediaProvider = FakeMediaProvider(),
+                    repository = repo,
+                    scope = testScope,
+                )
+
+            controller.playSingle(
+                PlayerQueueItem(
+                    videoId = "v_zero",
+                    title = "Unknown Duration",
+                    artist = "Artist",
+                    album = null,
+                    durationSec = 0,
+                    localAudioPath = "/vault/audio/v_zero.opus",
+                    localCoverPath = null,
+                    thumbnailUrl = null,
+                ),
+            )
+            advanceUntilIdle()
+
+            val updatedItem =
+                controller.state.value.queue
+                    .first()
+            assertEquals(180, updatedItem.durationSec)
+            assertEquals(180, repo.tracks.firstOrNull { it.videoId == "v_zero" }?.durationSec)
+            testScope.cancel()
+        }
 }

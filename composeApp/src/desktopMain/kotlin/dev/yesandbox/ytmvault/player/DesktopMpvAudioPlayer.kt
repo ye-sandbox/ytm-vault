@@ -48,6 +48,7 @@ class DesktopMpvAudioPlayer(
         source: String,
         title: String,
         artist: String,
+        cacheKey: String?,
     ) {
         withContext(Dispatchers.IO) {
             if (!ensureMpvStarted()) return@withContext

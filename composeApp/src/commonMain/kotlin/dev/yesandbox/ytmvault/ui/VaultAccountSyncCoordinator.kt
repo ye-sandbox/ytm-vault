@@ -8,9 +8,14 @@ import dev.yesandbox.ytmvault.sync.ImmutableSyncEngine
 import dev.yesandbox.ytmvault.sync.PlaylistBrowseIdParser
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import kotlin.random.Random
 import kotlin.time.Clock
+
+private const val MIN_INTER_PLAYLIST_JITTER_MS = 1_000L
+private const val MAX_INTER_PLAYLIST_JITTER_MS = 2_000L
 
 internal class VaultAccountSyncCallbacks(
     val onRefreshState: () -> Unit,
@@ -75,8 +80,11 @@ internal class VaultAccountSyncCoordinator(
         var succeeded = 0
         var firstError: Throwable? = null
 
-        for (selection in selections) {
-            val normalized = PlaylistBrowseIdParser.parsePlaylistBrowseId(selection.browseId) ?: continue
+        selections.forEachIndexed { index, selection ->
+            val normalized = PlaylistBrowseIdParser.parsePlaylistBrowseId(selection.browseId) ?: return@forEachIndexed
+            if (index > 0) {
+                delay(Random.nextLong(MIN_INTER_PLAYLIST_JITTER_MS, MAX_INTER_PLAYLIST_JITTER_MS + 1))
+            }
             val targetMode = if (selection.downloadOffline) SyncMode.AUTO_OFFLINE else SyncMode.MANUAL
             runCatching {
                 syncEngine.syncPlaylist(

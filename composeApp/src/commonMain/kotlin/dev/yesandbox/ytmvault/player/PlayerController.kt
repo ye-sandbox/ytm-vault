@@ -79,6 +79,7 @@ class PlayerController(
     private var recordedForIndex: Int? = null
     private var currentSourceType: ListeningEventSource = ListeningEventSource.LOCAL_VAULT
     private var lastHandledEndedKey: String? = null
+    private val persistedDurationVideoIds = mutableSetOf<String>()
 
     init {
         scope.launch {
@@ -199,7 +200,7 @@ class PlayerController(
                 val localPath = item.localAudioPath
                 if (!localPath.isNullOrBlank()) {
                     currentSourceType = ListeningEventSource.LOCAL_VAULT
-                    playSourceAndUpdateNowPlaying(item, localPath)
+                    playSourceAndUpdateNowPlaying(item, localPath, cacheKey = null)
                 } else {
                     currentSourceType = ListeningEventSource.STREAM
                     val stream =
@@ -212,7 +213,7 @@ class PlayerController(
                         recordPlaybackError(item.videoId, "StreamResolutionNull", message)
                         _state.update { it.copy(status = PlaybackStatus.ERROR, errorMessage = message) }
                     } else {
-                        playSourceAndUpdateNowPlaying(item, stream.streamUrl)
+                        playSourceAndUpdateNowPlaying(item, stream.streamUrl, cacheKey = item.videoId)
                     }
                 }
             }.onFailure { error ->
@@ -249,6 +250,7 @@ class PlayerController(
             )
         }
 
+        maybePersistDiscoveredDuration(activeItem, backend.durationMs)
         maybeRecordBackendError(snapshot, backend, activeItem)
 
         if (activeItem != null && backend.status == PlaybackStatus.PLAYING) {
@@ -273,11 +275,44 @@ class PlayerController(
         }
     }
 
+    private fun maybePersistDiscoveredDuration(
+        activeItem: PlayerQueueItem?,
+        backendDurationMs: Long,
+    ) {
+        if (activeItem == null || activeItem.durationSec > 0 || backendDurationMs < MILLIS_PER_SECOND) return
+        val discoveredSec = (backendDurationMs / MILLIS_PER_SECOND).toInt()
+        _state.update { current ->
+            current.copy(
+                queue =
+                    current.queue
+                        .map { item ->
+                            if (item.videoId == activeItem.videoId && item.durationSec <= 0) {
+                                item.copy(durationSec = discoveredSec)
+                            } else {
+                                item
+                            }
+                        }.toImmutableList(),
+            )
+        }
+        if (persistedDurationVideoIds.add(activeItem.videoId)) {
+            scope.launch {
+                runCatching {
+                    repository.updateTrackDuration(
+                        videoId = activeItem.videoId,
+                        durationSec = discoveredSec,
+                        updatedAtIso = isoTimestampFormatter(nowProvider()),
+                    )
+                }
+            }
+        }
+    }
+
     private suspend fun playSourceAndUpdateNowPlaying(
         item: PlayerQueueItem,
         source: String,
+        cacheKey: String?,
     ) {
-        audioPlayer.playSource(source, item.title, item.artist)
+        audioPlayer.playSource(source, item.title, item.artist, cacheKey)
         scrobbleClient?.updateNowPlaying(
             trackTitle = item.title,
             artistName = item.artist,

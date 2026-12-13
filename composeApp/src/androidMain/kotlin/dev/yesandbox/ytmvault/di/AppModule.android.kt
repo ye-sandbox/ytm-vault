@@ -9,10 +9,12 @@ import dev.yesandbox.ytmvault.db.openVaultDatabaseSession
 import dev.yesandbox.ytmvault.diagnostics.DiagnosticEnvironment
 import dev.yesandbox.ytmvault.diagnostics.DiagnosticLogger
 import dev.yesandbox.ytmvault.diagnostics.FileDiagnosticLogger
+import dev.yesandbox.ytmvault.downloader.StreamMediaCache
 import dev.yesandbox.ytmvault.media.NewPipeStreamFallbackResolver
 import dev.yesandbox.ytmvault.media.StreamFallbackResolver
 import dev.yesandbox.ytmvault.media.WebViewStreamFallbackResolver
 import dev.yesandbox.ytmvault.player.AndroidMedia3AudioPlayer
+import dev.yesandbox.ytmvault.player.AndroidStreamMediaCache
 import dev.yesandbox.ytmvault.player.AudioPlayer
 import dev.yesandbox.ytmvault.portability.PlatformVaultBlobStore
 import dev.yesandbox.ytmvault.portability.VaultBlobStore
@@ -54,8 +56,14 @@ fun androidPlatformModule(context: Context): Module =
                 }
             }
         }
+        single { AndroidStreamMediaCache(context = get()) }
+        single<StreamMediaCache> { get<AndroidStreamMediaCache>() }
         single<AudioPlayer> {
-            AndroidMedia3AudioPlayer(context = get(), scope = get())
+            AndroidMedia3AudioPlayer(
+                context = get(),
+                scope = get(),
+                cacheDataSourceFactory = get<AndroidStreamMediaCache>().cacheDataSourceFactory,
+            )
         }
         single<DiagnosticEnvironment> {
             FileDiagnosticLogger.currentEnvironment(context = get())
