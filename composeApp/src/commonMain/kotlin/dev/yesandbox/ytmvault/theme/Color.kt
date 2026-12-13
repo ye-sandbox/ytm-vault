@@ -38,6 +38,9 @@ enum class VaultColorSchemeMode(
     SYSTEM("System"),
     DARK("Dark"),
     LIGHT("Light"),
+    ;
+
+    val displayName: String get() = label
 }
 
 enum class VaultPalette(
@@ -62,6 +65,10 @@ enum class VaultPalette(
     PAPER("Paper", "Warm newsprint minimalism"),
     CONTRAST("Contrast", "WCAG AAA razor contrast"),
     COLORBLIND("Colorblind", "Okabe-Ito safe contrast"),
+    ;
+
+    val displayName: String get() = label
+    val subtitle: String get() = caption
 }
 
 enum class VaultBrandAccent(
@@ -76,6 +83,9 @@ enum class VaultBrandAccent(
     AMBER("Amber", 72f, 0.155f),
     ROSE("Rose", 8f, 0.165f),
     TEAL("Teal", 188f, 0.140f),
+    ;
+
+    val displayName: String get() = label
 }
 
 @Immutable

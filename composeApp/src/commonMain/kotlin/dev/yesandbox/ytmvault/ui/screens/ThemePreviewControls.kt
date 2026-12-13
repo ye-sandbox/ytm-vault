@@ -3,322 +3,325 @@ package dev.yesandbox.ytmvault.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import dev.yesandbox.ytmvault.theme.LocalVaultSemanticColors
 import dev.yesandbox.ytmvault.theme.LocalVaultThemeChromeConfig
-import dev.yesandbox.ytmvault.theme.VaultArtworkCornerStyle
 import dev.yesandbox.ytmvault.theme.VaultBrandAccent
-import dev.yesandbox.ytmvault.theme.VaultColorSchemeMode
 import dev.yesandbox.ytmvault.theme.VaultPalette
 import dev.yesandbox.ytmvault.theme.VaultRadii
 import dev.yesandbox.ytmvault.theme.VaultThemePreferences
-import dev.yesandbox.ytmvault.theme.accentSwatchColor
+import dev.yesandbox.ytmvault.theme.buildVaultPaletteBundle
+import dev.yesandbox.ytmvault.theme.oklch
+import dev.yesandbox.ytmvault.theme.vaultTactilePress
 import dev.yesandbox.ytmvault.ui.components.VaultBadgeTone
 import dev.yesandbox.ytmvault.ui.components.VaultIcon
 import dev.yesandbox.ytmvault.ui.components.VaultIconGlyph
 import dev.yesandbox.ytmvault.ui.components.VaultStatusBadge
 import org.jetbrains.compose.resources.stringResource
 import ytm_vault.composeapp.generated.resources.Res
-import ytm_vault.composeapp.generated.resources.settings_accent_select_cd
-import ytm_vault.composeapp.generated.resources.settings_preview_caption
-import ytm_vault.composeapp.generated.resources.settings_preview_cta
-import ytm_vault.composeapp.generated.resources.settings_preview_tombstoned
-import ytm_vault.composeapp.generated.resources.settings_preview_vaulted
+import ytm_vault.composeapp.generated.resources.settings_appearance_preview_title
 
-@Suppress("LongMethod")
+val FeaturedVaultPalettes: List<VaultPalette> =
+    listOf(
+        VaultPalette.TABLYN,
+        VaultPalette.NORD,
+        VaultPalette.CATPPUCCIN,
+        VaultPalette.GRUVBOX,
+        VaultPalette.TOKYONIGHT,
+        VaultPalette.ROSEPINE,
+        VaultPalette.CONTRAST,
+        VaultPalette.COLORBLIND,
+    )
+
 @Composable
-internal fun LiveThemeMiniPreviewStrip(preferences: VaultThemePreferences) {
+fun LiveThemeMiniPreviewStrip(
+    preferences: VaultThemePreferences,
+    modifier: Modifier = Modifier,
+) {
     val chrome = LocalVaultThemeChromeConfig.current
-    val cs = MaterialTheme.colorScheme
-    val activePalette = if (preferences.highContrast) VaultPalette.CONTRAST else preferences.palette
-    val ladderTiers =
-        listOf(
-            "LOW" to cs.surfaceContainerLow,
-            "BASE" to cs.background,
-            "CARD" to cs.surfaceContainer,
-            "HIGH" to cs.surfaceContainerHigh,
-        )
+    val semantics = LocalVaultSemanticColors.current
+    val effectivePaletteLabel =
+        if (preferences.highContrast || preferences.palette == VaultPalette.CONTRAST) {
+            "Contrast AAA"
+        } else {
+            preferences.palette.displayName
+        }
+
     Surface(
-        shape = RoundedCornerShape(VaultRadii.Medium),
-        color = cs.background,
-        border = BorderStroke(chrome.borderWidth, if (chrome.highContrast) cs.outline else cs.outlineVariant),
-        modifier = Modifier.fillMaxWidth().testTag("live_theme_preview_strip"),
+        shape = RoundedCornerShape(VaultRadii.Large),
+        color = MaterialTheme.colorScheme.background,
+        border = BorderStroke(chrome.borderWidth, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier.fillMaxWidth().testTag("live_theme_mini_preview"),
     ) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(12.dp)) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(
-                    text = stringResource(Res.string.settings_preview_caption),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = cs.onSurfaceVariant,
-                )
-                Text(
-                    text = "${paletteDisplayLabel(activePalette)} · ${preferences.accent.label}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurface,
-                )
-            }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                ladderTiers.forEach { (tier, tone) ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier =
                             Modifier
-                                .weight(1f)
-                                .height(26.dp)
-                                .clip(RoundedCornerShape(VaultRadii.Small))
-                                .background(tone)
+                                .size(42.dp)
+                                .clip(RoundedCornerShape(chrome.artworkRadius))
+                                .background(MaterialTheme.colorScheme.secondaryContainer)
                                 .border(
-                                    width = 1.dp,
-                                    color = cs.outlineVariant.copy(alpha = 0.7f),
-                                    shape = RoundedCornerShape(VaultRadii.Small),
+                                    chrome.borderWidth,
+                                    MaterialTheme.colorScheme.primary,
+                                    RoundedCornerShape(chrome.artworkRadius),
                                 ),
                     ) {
-                        Text(tier, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                        VaultIcon(VaultIconGlyph.VAULT, null, tint = MaterialTheme.colorScheme.primary, size = 20.dp)
+                    }
+                    Column {
+                        Text(
+                            stringResource(Res.string.settings_appearance_preview_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                        Text(
+                            "$effectivePaletteLabel · ${preferences.accent.displayName}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
+                VaultStatusBadge(
+                    label =
+                        if (chrome.highContrast) {
+                            "AAA 2dp"
+                        } else if (chrome.useFrostedChrome) {
+                            "Frosted"
+                        } else {
+                            "Solid"
+                        },
+                    tone = if (chrome.highContrast) VaultBadgeTone.TOMBSTONED else VaultBadgeTone.VAULTED,
+                )
             }
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Surface(shape = RoundedCornerShape(VaultRadii.Small), color = cs.primary, contentColor = cs.onPrimary) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        VaultIcon(glyph = VaultIconGlyph.PLAY, size = 11.dp, tint = cs.onPrimary)
-                        Text(
-                            text = stringResource(Res.string.settings_preview_cta),
-                            style = MaterialTheme.typography.labelSmall,
-                        )
-                    }
-                }
-                VaultStatusBadge(
-                    label = stringResource(Res.string.settings_preview_vaulted),
-                    tone = VaultBadgeTone.VAULTED,
+                SurfaceTierSwatch(MaterialTheme.colorScheme.surfaceContainerLow, "L0", Modifier.weight(1f))
+                SurfaceTierSwatch(MaterialTheme.colorScheme.surfaceContainer, "L1", Modifier.weight(1f))
+                SurfaceTierSwatch(MaterialTheme.colorScheme.surfaceContainerHigh, "L2", Modifier.weight(1f))
+                SurfaceTierSwatch(MaterialTheme.colorScheme.surfaceContainerHighest, "L3", Modifier.weight(1f))
+                Box(
+                    Modifier
+                        .size(
+                            28.dp,
+                            22.dp,
+                        ).clip(RoundedCornerShape(VaultRadii.Small))
+                        .background(MaterialTheme.colorScheme.primary),
                 )
-                VaultStatusBadge(
-                    label = stringResource(Res.string.settings_preview_tombstoned),
-                    tone = VaultBadgeTone.TOMBSTONED,
-                )
+                Box(Modifier.size(12.dp).clip(CircleShape).background(semantics.vaulted))
+                Box(Modifier.size(12.dp).clip(CircleShape).background(semantics.tombstoned))
             }
         }
     }
 }
 
 @Composable
-internal fun ColorSchemeSegmentedRow(
-    selectedScheme: VaultColorSchemeMode,
-    onSetScheme: (VaultColorSchemeMode) -> Unit,
-) {
-    SegmentedOptionRow(
-        entries = VaultColorSchemeMode.entries,
-        selected = selectedScheme,
-        label = { it.label },
-        tagPrefix = "scheme",
-        rowTestTag = "scheme_segmented_row",
-        onSelect = onSetScheme,
-    )
-}
-
-@Composable
-internal fun ArtworkCornerStyleSegmentedRow(
-    selectedStyle: VaultArtworkCornerStyle,
-    onSetStyle: (VaultArtworkCornerStyle) -> Unit,
-) {
-    SegmentedOptionRow(
-        entries = VaultArtworkCornerStyle.entries,
-        selected = selectedStyle,
-        label = { it.label },
-        tagPrefix = "artwork_corner",
-        rowTestTag = "artwork_corner_segmented_row",
-        onSelect = onSetStyle,
-    )
-}
-
-@Composable
-private fun <T : Enum<T>> SegmentedOptionRow(
-    entries: List<T>,
-    selected: T,
-    label: (T) -> String,
-    tagPrefix: String,
-    rowTestTag: String,
-    onSelect: (T) -> Unit,
+private fun SurfaceTierSwatch(
+    color: Color,
+    label: String,
+    modifier: Modifier = Modifier,
 ) {
     val chrome = LocalVaultThemeChromeConfig.current
-    Surface(
-        shape = RoundedCornerShape(VaultRadii.Medium),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(chrome.borderWidth, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth().testTag(rowTestTag),
-    ) {
-        Row(modifier = Modifier.fillMaxWidth().padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            entries.forEach { option ->
-                val isSelected = selected == option
-                Surface(
-                    onClick = { onSelect(option) },
-                    shape = RoundedCornerShape(VaultRadii.Small),
-                    color =
-                        if (isSelected) {
-                            MaterialTheme.colorScheme.primaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerLow
-                        },
-                    border =
-                        if (isSelected) {
-                            BorderStroke(chrome.borderWidth, MaterialTheme.colorScheme.primary)
-                        } else {
-                            null
-                        },
-                    modifier =
-                        Modifier
-                            .weight(1f)
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .semantics {
-                                this.selected = isSelected
-                                role = Role.Tab
-                            }.testTag("${tagPrefix}_${option.name}"),
-                ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
-                        Text(
-                            text = label(option),
-                            style = MaterialTheme.typography.labelLarge,
-                            color =
-                                if (isSelected) {
-                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            maxLines = 1,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun AccentSwatchPill(
-    accent: VaultBrandAccent,
-    isDark: Boolean,
-    isSelected: Boolean,
-    onClick: () -> Unit,
-) {
-    val chrome = LocalVaultThemeChromeConfig.current
-    val swatchColor = accentSwatchColor(accent, isDark)
-    val cd = stringResource(Res.string.settings_accent_select_cd, accent.label)
-    Surface(
-        onClick = onClick,
-        shape = CircleShape,
-        color =
-            if (isSelected) {
-                MaterialTheme.colorScheme.primaryContainer
-            } else {
-                MaterialTheme.colorScheme.surfaceContainerHigh
-            },
-        border =
-            BorderStroke(
-                chrome.borderWidth,
-                if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-            ),
+    Box(
+        contentAlignment = Alignment.Center,
         modifier =
-            Modifier
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .semantics(mergeDescendants = true) {
-                    contentDescription = cd
-                    selected = isSelected
-                    role = Role.Button
-                }.testTag("accent_${accent.name}"),
+            modifier
+                .height(22.dp)
+                .clip(RoundedCornerShape(VaultRadii.Small))
+                .background(color)
+                .border(
+                    chrome.borderWidth,
+                    MaterialTheme.colorScheme.outlineVariant,
+                    RoundedCornerShape(VaultRadii.Small),
+                ),
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
-        ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.size(18.dp).clip(CircleShape).background(swatchColor),
-            ) {
-                if (isSelected) {
-                    VaultIcon(glyph = VaultIconGlyph.CHECK, size = 11.dp, tint = MaterialTheme.colorScheme.onPrimary)
-                }
-            }
-            Text(
-                text = accent.label,
-                style = MaterialTheme.typography.labelMedium,
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+fun BrandAccentSwatchRow(
+    selectedAccent: VaultBrandAccent,
+    onSelectAccent: (VaultBrandAccent) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val chrome = LocalVaultThemeChromeConfig.current
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding =
+            PaddingValues(
+                vertical = 2.dp,
+            ),
+        modifier = modifier.fillMaxWidth().testTag("brand_accent_lazy_row"),
+    ) {
+        items(VaultBrandAccent.entries, key = { it.name }) { accent ->
+            val isSelected = selectedAccent == accent
+            val interaction = remember { MutableInteractionSource() }
+            val swatchColor = oklch(l = if (chrome.isDark) 0.72f else 0.50f, c = accent.chroma, hDeg = accent.hueDeg)
+            Surface(
+                onClick = { onSelectAccent(accent) },
+                interactionSource = interaction,
+                shape = RoundedCornerShape(VaultRadii.Medium),
                 color =
                     if (isSelected) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
+                        MaterialTheme.colorScheme.secondaryContainer
                     } else {
-                        MaterialTheme.colorScheme.onSurface
+                        MaterialTheme.colorScheme.surfaceContainerHigh
                     },
-                maxLines = 1,
-            )
+                border =
+                    BorderStroke(
+                        chrome.borderWidth,
+                        if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                    ),
+                modifier =
+                    Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .vaultTactilePress(interaction, reduceMotion = chrome.reduceMotion)
+                        .semantics(mergeDescendants = true) { selected = isSelected }
+                        .testTag("accent_${accent.name.lowercase()}"),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                ) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(16.dp)
+                                .clip(CircleShape)
+                                .background(swatchColor)
+                                .border(
+                                    if (isSelected) 1.5.dp else 0.dp,
+                                    if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else swatchColor,
+                                    CircleShape,
+                                ),
+                    )
+                    Text(
+                        text = accent.displayName,
+                        style = MaterialTheme.typography.labelMedium,
+                        color =
+                            if (isSelected) {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                    )
+                }
+            }
         }
     }
 }
 
 @Composable
-internal fun SettingsSwitchRow(
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    enabled: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    testTag: String,
+fun FeaturedPalettesRow(
+    selectedPalette: VaultPalette,
+    currentAccent: VaultBrandAccent,
+    isDark: Boolean,
+    highContrastOverride: Boolean,
+    onSelectPalette: (VaultPalette) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 52.dp)
-                .clip(RoundedCornerShape(VaultRadii.Small))
-                .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
-                .padding(vertical = 6.dp)
-                .testTag(testTag),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+    val chrome = LocalVaultThemeChromeConfig.current
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(vertical = 2.dp),
+        modifier = modifier.fillMaxWidth().testTag("featured_palettes_row"),
     ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        items(FeaturedVaultPalettes, key = { it.name }) { palette ->
+            val isSelected = selectedPalette == palette
+            val bundle =
+                remember(palette, currentAccent, isDark, highContrastOverride) {
+                    buildVaultPaletteBundle(palette, currentAccent, isDark, highContrast = highContrastOverride)
+                }
+            val interaction = remember { MutableInteractionSource() }
+            Surface(
+                onClick = { onSelectPalette(palette) },
+                interactionSource = interaction,
+                shape = RoundedCornerShape(VaultRadii.Medium),
+                color =
+                    if (isSelected) {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    },
+                border =
+                    BorderStroke(
+                        chrome.borderWidth,
+                        if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                    ),
+                modifier =
+                    Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .vaultTactilePress(interaction, reduceMotion = chrome.reduceMotion)
+                        .semantics(mergeDescendants = true) { selected = isSelected }
+                        .testTag("featured_palette_${palette.name.lowercase()}"),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement =
+                        Arrangement.spacedBy(
+                            8.dp,
+                        ),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        bundle.previewSwatches.take(3).forEach { color ->
+                            Box(Modifier.size(10.dp).clip(CircleShape).background(color))
+                        }
+                    }
+                    Text(
+                        text = palette.displayName,
+                        style = MaterialTheme.typography.labelMedium,
+                        color =
+                            if (isSelected) {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                    )
+                }
+            }
         }
-        Switch(checked = checked, enabled = enabled, onCheckedChange = null)
     }
 }

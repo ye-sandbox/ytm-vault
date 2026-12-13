@@ -1,200 +1,118 @@
-@file:Suppress("MatchingDeclarationName")
-
 package dev.yesandbox.ytmvault.ui.screens
-
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.yesandbox.ytmvault.domain.DownloadJob
 import dev.yesandbox.ytmvault.domain.DownloadStatus
 import dev.yesandbox.ytmvault.domain.Track
-import dev.yesandbox.ytmvault.domain.VaultHealthSummary
 import dev.yesandbox.ytmvault.theme.LocalVaultSemanticColors
+import dev.yesandbox.ytmvault.theme.LocalVaultThemeChromeConfig
 import dev.yesandbox.ytmvault.theme.VaultRadii
 import dev.yesandbox.ytmvault.theme.vaultMetricNumberStyle
-import dev.yesandbox.ytmvault.ui.components.TrackArtworkThumb
+import dev.yesandbox.ytmvault.ui.QueueJobFilter
+import dev.yesandbox.ytmvault.ui.QueueScreenActions
 import dev.yesandbox.ytmvault.ui.components.VaultBadgeTone
 import dev.yesandbox.ytmvault.ui.components.VaultCard
-import dev.yesandbox.ytmvault.ui.components.VaultIcon
 import dev.yesandbox.ytmvault.ui.components.VaultIconGlyph
 import dev.yesandbox.ytmvault.ui.components.VaultPrimaryButton
-import dev.yesandbox.ytmvault.ui.components.VaultSectionChip
+import dev.yesandbox.ytmvault.ui.components.VaultSecondaryButton
 import dev.yesandbox.ytmvault.ui.components.VaultStatusBadge
-import dev.yesandbox.ytmvault.ui.components.artistsLabel
-import dev.yesandbox.ytmvault.ui.components.coverPath
+import dev.yesandbox.ytmvault.ui.components.primaryArtist
+import dev.yesandbox.ytmvault.ui.components.title
 import org.jetbrains.compose.resources.stringResource
 import ytm_vault.composeapp.generated.resources.Res
-import ytm_vault.composeapp.generated.resources.queue_action_pause_all
-import ytm_vault.composeapp.generated.resources.queue_action_pause_job
-import ytm_vault.composeapp.generated.resources.queue_action_resume_all
-import ytm_vault.composeapp.generated.resources.queue_action_resume_job
-import ytm_vault.composeapp.generated.resources.queue_action_run_next
-import ytm_vault.composeapp.generated.resources.queue_action_running
-import ytm_vault.composeapp.generated.resources.queue_filter_active
+import ytm_vault.composeapp.generated.resources.queue_control_summary
+import ytm_vault.composeapp.generated.resources.queue_control_title
 import ytm_vault.composeapp.generated.resources.queue_filter_all
 import ytm_vault.composeapp.generated.resources.queue_filter_done
 import ytm_vault.composeapp.generated.resources.queue_filter_failed
 import ytm_vault.composeapp.generated.resources.queue_filter_paused
-import ytm_vault.composeapp.generated.resources.queue_job_meta
-import ytm_vault.composeapp.generated.resources.queue_pacing_note
-import ytm_vault.composeapp.generated.resources.queue_pill_failed
-import ytm_vault.composeapp.generated.resources.queue_pill_paused
-import ytm_vault.composeapp.generated.resources.queue_pill_pending
-import ytm_vault.composeapp.generated.resources.queue_status_done
-import ytm_vault.composeapp.generated.resources.queue_status_failed
-import ytm_vault.composeapp.generated.resources.queue_status_paused
-import ytm_vault.composeapp.generated.resources.queue_status_pending
-import ytm_vault.composeapp.generated.resources.queue_status_running
-import ytm_vault.composeapp.generated.resources.queue_title
+import ytm_vault.composeapp.generated.resources.queue_filter_pending
+import ytm_vault.composeapp.generated.resources.queue_filter_running
+import ytm_vault.composeapp.generated.resources.queue_job_attempts
+import ytm_vault.composeapp.generated.resources.queue_job_pause
+import ytm_vault.composeapp.generated.resources.queue_job_resume
+import ytm_vault.composeapp.generated.resources.queue_pause_all
+import ytm_vault.composeapp.generated.resources.queue_resume_all
+import ytm_vault.composeapp.generated.resources.queue_run_next
 
-internal enum class QueueJobFilter(
-    val tagKey: String,
-) {
-    ALL("all"),
-    ACTIVE("active"),
-    PAUSED("paused"),
-    FAILED("failed"),
-    DONE("done"),
-}
-
-internal fun DownloadJob.matchesFilter(filter: QueueJobFilter): Boolean =
-    when (filter) {
-        QueueJobFilter.ALL -> true
-        QueueJobFilter.ACTIVE -> status == DownloadStatus.RUNNING || status == DownloadStatus.PENDING
-        QueueJobFilter.PAUSED -> status == DownloadStatus.PAUSED
-        QueueJobFilter.FAILED -> status == DownloadStatus.FAILED
-        QueueJobFilter.DONE -> status == DownloadStatus.DONE
-    }
-
-@Suppress("LongMethod")
 @Composable
-internal fun QueueControlHeaderCard(
-    health: VaultHealthSummary,
+fun QueueControlHeaderCard(
+    pendingCount: Int,
+    failedCount: Int,
+    pausedCount: Int,
     isProcessingQueue: Boolean,
-    onRunNext: () -> Unit,
-    onPauseAll: () -> Unit,
-    onResumeAll: () -> Unit,
+    actions: QueueScreenActions,
     modifier: Modifier = Modifier,
 ) {
-    val semantics = LocalVaultSemanticColors.current
-    val runNextEnabled = !isProcessingQueue && health.pendingJobs > 0
-
-    VaultCard(
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        contentPadding = 16.dp,
-        modifier = modifier.fillMaxWidth().testTag("queue_control_header"),
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = stringResource(Res.string.queue_title),
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = stringResource(Res.string.queue_pacing_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Spacer(modifier = Modifier.height(12.dp))
+    VaultCard(modifier = modifier.fillMaxWidth().testTag("queue_control_header_card")) {
         Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            QueueSummaryPill(
-                label = stringResource(Res.string.queue_pill_pending),
-                count = health.pendingJobs,
-                valueColor = semantics.queued,
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .semantics { liveRegion = LiveRegionMode.Polite }
-                        .testTag("queue_pill_pending"),
-            )
-            QueueSummaryPill(
-                label = stringResource(Res.string.queue_pill_paused),
-                count = health.pausedJobs,
-                valueColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f).testTag("queue_pill_paused"),
-            )
-            QueueSummaryPill(
-                label = stringResource(Res.string.queue_pill_failed),
-                count = health.failedJobs,
-                valueColor =
-                    if (health.failedJobs > 0) {
-                        semantics.tombstoned
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                modifier = Modifier.weight(1f).testTag("queue_pill_failed"),
-            )
-        }
-        Spacer(modifier = Modifier.height(12.dp))
-        VaultPrimaryButton(
-            onClick = onRunNext,
-            enabled = runNextEnabled,
-            modifier = Modifier.fillMaxWidth().testTag("queue_run_next_button"),
-        ) {
-            if (isProcessingQueue) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(16.dp),
-                    strokeWidth = 2.dp,
-                    color = MaterialTheme.colorScheme.onPrimary,
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(Res.string.queue_control_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(stringResource(Res.string.queue_action_running))
-            } else {
-                VaultIcon(glyph = VaultIconGlyph.PLAY, size = 15.dp)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(stringResource(Res.string.queue_action_run_next))
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = stringResource(Res.string.queue_control_summary, pendingCount, failedCount, pausedCount),
+                    style = vaultMetricNumberStyle(sizeSp = 12f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (pendingCount > 0) {
+                VaultStatusBadge(label = "$pendingCount ACTIVE", tone = VaultBadgeTone.QUEUED)
             }
         }
-        Spacer(modifier = Modifier.height(8.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            TonalQueueActionButton(
-                label = stringResource(Res.string.queue_action_pause_all),
-                glyph = VaultIconGlyph.PAUSE,
-                onClick = onPauseAll,
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            VaultPrimaryButton(
+                text = stringResource(Res.string.queue_run_next),
+                leadingGlyph = VaultIconGlyph.PLAY,
+                isLoading = isProcessingQueue,
+                enabled = (pendingCount > 0 || failedCount > 0) && !isProcessingQueue,
+                onClick = actions.onRunNext,
+                modifier = Modifier.weight(1.2f).testTag("queue_run_next_button"),
+            )
+            VaultSecondaryButton(
+                text = stringResource(Res.string.queue_pause_all),
+                enabled = pendingCount > 0 && !isProcessingQueue,
+                onClick = actions.onPauseAll,
                 modifier = Modifier.weight(1f).testTag("queue_pause_all_button"),
             )
-            TonalQueueActionButton(
-                label = stringResource(Res.string.queue_action_resume_all),
-                glyph = VaultIconGlyph.PLAY,
-                onClick = onResumeAll,
+            VaultSecondaryButton(
+                text = stringResource(Res.string.queue_resume_all),
+                enabled = (pausedCount > 0 || failedCount > 0) && !isProcessingQueue,
+                onClick = actions.onResumeAll,
                 modifier = Modifier.weight(1f).testTag("queue_resume_all_button"),
             )
         }
@@ -202,236 +120,198 @@ internal fun QueueControlHeaderCard(
 }
 
 @Composable
-private fun QueueSummaryPill(
-    label: String,
-    count: Int,
-    valueColor: Color,
+fun QueueFilterChipRow(
+    selectedFilter: QueueJobFilter,
+    jobs: List<DownloadJob>,
+    onSelectFilter: (QueueJobFilter) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier.semantics(mergeDescendants = true) {},
-        shape = RoundedCornerShape(VaultRadii.Small),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .testTag("queue_filter_chip_row"),
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(text = count.toString(), style = vaultMetricNumberStyle(), color = valueColor, maxLines = 1)
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+        QueueJobFilter.entries.forEach { filter ->
+            val count = countJobsForFilter(jobs, filter)
+            FilterChip(
+                selected = selectedFilter == filter,
+                onClick = { onSelectFilter(filter) },
+                shape = RoundedCornerShape(VaultRadii.Small),
+                colors =
+                    FilterChipDefaults.filterChipColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    ),
+                label = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(queueFilterLabel(filter), style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            text = count.toString(),
+                            style = vaultMetricNumberStyle(sizeSp = 11f, weight = FontWeight.SemiBold),
+                        )
+                    }
+                },
+                modifier =
+                    Modifier.defaultMinSize(minHeight = 48.dp).testTag("queue_filter_${filter.name.lowercase()}"),
             )
         }
     }
 }
 
 @Composable
-private fun TonalQueueActionButton(
-    label: String,
-    glyph: VaultIconGlyph,
-    onClick: () -> Unit,
+fun DownloadJobRow(
+    priorityIndex: Int,
+    job: DownloadJob,
+    resolvedTrack: Track?,
+    onPauseJob: (String) -> Unit,
+    onResumeJob: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    FilledTonalButton(
-        onClick = onClick,
-        shape = RoundedCornerShape(VaultRadii.Medium),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-        colors =
-            ButtonDefaults.filledTonalButtonColors(
-                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-            ),
-        modifier = modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-    ) {
-        VaultIcon(glyph = glyph, size = 14.dp)
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(text = label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
+    val chrome = LocalVaultThemeChromeConfig.current
+    val semantics = LocalVaultSemanticColors.current
+    val title = resolvedTrack?.title ?: job.videoId
+    val artist = resolvedTrack?.primaryArtist.orEmpty()
+    val canPause = job.status == DownloadStatus.PENDING || job.status == DownloadStatus.RUNNING
+    val canResume = job.status == DownloadStatus.PAUSED || job.status == DownloadStatus.FAILED
 
-@Composable
-internal fun QueueFilterChipRow(
-    selectedFilter: QueueJobFilter,
-    counts: Map<QueueJobFilter, Int>,
-    onSelectFilter: (QueueJobFilter) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    LazyRow(
-        modifier = modifier.fillMaxWidth().testTag("queue_filter_row"),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    Column(
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 64.dp)
+                .clip(RoundedCornerShape(VaultRadii.Medium))
+                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .border(
+                    chrome.borderWidth,
+                    MaterialTheme.colorScheme.outlineVariant,
+                    RoundedCornerShape(VaultRadii.Medium),
+                ).padding(horizontal = 12.dp, vertical = 10.dp)
+                .testTag("download_job_row_${job.id}"),
     ) {
-        items(items = QueueJobFilter.entries, key = { it.tagKey }) { filter ->
-            val label = queueFilterLabel(filter)
-            val count = counts[filter] ?: 0
-            val selected = selectedFilter == filter
-            VaultSectionChip(
-                selected = selected,
-                onClick = { onSelectFilter(filter) },
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Box(
+                contentAlignment = Alignment.Center,
                 modifier =
                     Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("queue_filter_${filter.tagKey}"),
+                        .defaultMinSize(minWidth = 34.dp, minHeight = 32.dp)
+                        .clip(RoundedCornerShape(VaultRadii.Small))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .padding(horizontal = 6.dp),
             ) {
                 Text(
-                    text = "$label $count",
-                    style = MaterialTheme.typography.labelLarge,
-                    color =
-                        if (selected) {
-                            MaterialTheme.colorScheme.onPrimaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
-                    maxLines = 1,
+                    text = "#$priorityIndex",
+                    style = vaultMetricNumberStyle(sizeSp = 12f, weight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
             }
-        }
-    }
-}
-
-@Composable
-internal fun queueFilterLabel(filter: QueueJobFilter): String =
-    when (filter) {
-        QueueJobFilter.ALL -> stringResource(Res.string.queue_filter_all)
-        QueueJobFilter.ACTIVE -> stringResource(Res.string.queue_filter_active)
-        QueueJobFilter.PAUSED -> stringResource(Res.string.queue_filter_paused)
-        QueueJobFilter.FAILED -> stringResource(Res.string.queue_filter_failed)
-        QueueJobFilter.DONE -> stringResource(Res.string.queue_filter_done)
-    }
-
-@Suppress("LongMethod")
-@Composable
-internal fun DownloadJobRow(
-    job: DownloadJob,
-    track: Track?,
-    priority: Int,
-    onPauseJob: () -> Unit,
-    onResumeJob: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val semantics = LocalVaultSemanticColors.current
-    val resolvedTitle = track?.title?.takeIf { it.isNotBlank() } ?: job.videoId
-    val resolvedArtist = track?.artistsLabel ?: job.videoId
-    val (statusLabel, badgeTone) =
-        when (job.status) {
-            DownloadStatus.DONE -> stringResource(Res.string.queue_status_done) to VaultBadgeTone.VAULTED
-            DownloadStatus.FAILED -> stringResource(Res.string.queue_status_failed) to VaultBadgeTone.TOMBSTONED
-            DownloadStatus.RUNNING -> stringResource(Res.string.queue_status_running) to VaultBadgeTone.QUEUED
-            DownloadStatus.PENDING -> stringResource(Res.string.queue_status_pending) to VaultBadgeTone.QUEUED
-            DownloadStatus.PAUSED -> stringResource(Res.string.queue_status_paused) to VaultBadgeTone.NEUTRAL
-        }
-
-    VaultCard(
-        contentPadding = 12.dp,
-        shape = RoundedCornerShape(VaultRadii.Medium),
-        modifier = modifier.fillMaxWidth().testTag("download_job_${job.id}"),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            TrackArtworkThumb(coverPath = track?.coverPath, fallbackTitle = resolvedTitle, size = 48.dp)
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Spacer(Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = resolvedTitle,
-                    style = MaterialTheme.typography.titleMedium,
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = resolvedArtist,
+                    text = artist,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    VaultStatusBadge(label = statusLabel, tone = badgeTone)
+            }
+            Spacer(Modifier.width(8.dp))
+            VaultStatusBadge(
+                label = job.status.name,
+                tone =
+                    when (job.status) {
+                        DownloadStatus.DONE -> VaultBadgeTone.VAULTED
+                        DownloadStatus.FAILED -> VaultBadgeTone.TOMBSTONED
+                        DownloadStatus.RUNNING, DownloadStatus.PENDING -> VaultBadgeTone.QUEUED
+                        DownloadStatus.PAUSED -> VaultBadgeTone.NEUTRAL
+                    },
+            )
+        }
+
+        if (job.status == DownloadStatus.RUNNING) {
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(VaultRadii.Hairline)),
+            )
+        }
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(Res.string.queue_job_attempts, job.attempts),
+                    style = vaultMetricNumberStyle(sizeSp = 11f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                val lastError = job.lastError
+                if (job.status == DownloadStatus.FAILED && !lastError.isNullOrBlank()) {
                     Text(
-                        text = stringResource(Res.string.queue_job_meta, job.attempts, priority),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
+                        text = lastError,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = semantics.tombstoned,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
-            when (job.status) {
-                DownloadStatus.RUNNING -> {
-                    Box(
-                        modifier = Modifier.size(48.dp).testTag("job_running_indicator_${job.id}"),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(20.dp),
-                            strokeWidth = 2.dp,
-                            color = semantics.queued,
-                        )
-                    }
-                }
-                DownloadStatus.PENDING, DownloadStatus.FAILED -> {
-                    IconButton(
-                        onClick = onPauseJob,
-                        modifier =
-                            Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("pause_job_${job.id}"),
-                    ) {
-                        VaultIcon(
-                            glyph = VaultIconGlyph.PAUSE,
-                            size = 18.dp,
-                            contentDescription = stringResource(Res.string.queue_action_pause_job, resolvedTitle),
-                        )
-                    }
-                }
-                DownloadStatus.PAUSED -> {
-                    IconButton(
-                        onClick = onResumeJob,
-                        modifier =
-                            Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("resume_job_${job.id}"),
-                    ) {
-                        VaultIcon(
-                            glyph = VaultIconGlyph.PLAY,
-                            size = 18.dp,
-                            tint = MaterialTheme.colorScheme.primary,
-                            contentDescription = stringResource(Res.string.queue_action_resume_job, resolvedTitle),
-                        )
-                    }
-                }
-                DownloadStatus.DONE -> Unit
+            if (canPause) {
+                Spacer(Modifier.width(8.dp))
+                VaultSecondaryButton(
+                    text = stringResource(Res.string.queue_job_pause),
+                    leadingGlyph = VaultIconGlyph.PAUSE,
+                    onClick = { onPauseJob(job.id) },
+                    modifier = Modifier.testTag("queue_job_pause_${job.id}"),
+                )
+            } else if (canResume) {
+                Spacer(Modifier.width(8.dp))
+                VaultSecondaryButton(
+                    text = stringResource(Res.string.queue_job_resume),
+                    leadingGlyph = VaultIconGlyph.PLAY,
+                    onClick = { onResumeJob(job.id) },
+                    modifier = Modifier.testTag("queue_job_resume_${job.id}"),
+                )
             }
-        }
-        job.lastError?.takeIf { it.isNotBlank() }?.let { errorText ->
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = errorText,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.testTag("job_error_${job.id}"),
-            )
-        }
-        if (job.status == DownloadStatus.RUNNING) {
-            Spacer(modifier = Modifier.height(8.dp))
-            LinearProgressIndicator(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(VaultRadii.Hairline)),
-                color = semantics.queued,
-                trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            )
         }
     }
 }
+
+fun countJobsForFilter(
+    jobs: List<DownloadJob>,
+    filter: QueueJobFilter,
+): Int =
+    when (filter) {
+        QueueJobFilter.ALL -> jobs.size
+        QueueJobFilter.PENDING -> jobs.count { it.status == DownloadStatus.PENDING }
+        QueueJobFilter.RUNNING -> jobs.count { it.status == DownloadStatus.RUNNING }
+        QueueJobFilter.PAUSED -> jobs.count { it.status == DownloadStatus.PAUSED }
+        QueueJobFilter.FAILED -> jobs.count { it.status == DownloadStatus.FAILED }
+        QueueJobFilter.DONE -> jobs.count { it.status == DownloadStatus.DONE }
+    }
+
+@Composable
+fun queueFilterLabel(filter: QueueJobFilter): String =
+    when (filter) {
+        QueueJobFilter.ALL -> stringResource(Res.string.queue_filter_all)
+        QueueJobFilter.PENDING -> stringResource(Res.string.queue_filter_pending)
+        QueueJobFilter.RUNNING -> stringResource(Res.string.queue_filter_running)
+        QueueJobFilter.PAUSED -> stringResource(Res.string.queue_filter_paused)
+        QueueJobFilter.FAILED -> stringResource(Res.string.queue_filter_failed)
+        QueueJobFilter.DONE -> stringResource(Res.string.queue_filter_done)
+    }

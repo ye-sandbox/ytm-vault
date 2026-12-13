@@ -1,5 +1,4 @@
 package dev.yesandbox.ytmvault.ui
-
 import androidx.compose.runtime.Immutable
 import dev.yesandbox.ytmvault.analytics.LocalAnalyticsEngine
 import dev.yesandbox.ytmvault.analytics.PeriodicReportGenerator
@@ -23,12 +22,14 @@ import dev.yesandbox.ytmvault.domain.DecadeStat
 import dev.yesandbox.ytmvault.domain.DiscoveryMetrics
 import dev.yesandbox.ytmvault.domain.DownloadJob
 import dev.yesandbox.ytmvault.domain.GenreStat
+import dev.yesandbox.ytmvault.domain.InsightsSnapshot
 import dev.yesandbox.ytmvault.domain.InsightsSourceFilter
 import dev.yesandbox.ytmvault.domain.ListeningClock
 import dev.yesandbox.ytmvault.domain.ListeningEvent
 import dev.yesandbox.ytmvault.domain.ListeningFingerprint
 import dev.yesandbox.ytmvault.domain.ListeningStreaks
 import dev.yesandbox.ytmvault.domain.ListeningSummary
+import dev.yesandbox.ytmvault.domain.MusicRatioMetrics
 import dev.yesandbox.ytmvault.domain.PeriodDeltaMetrics
 import dev.yesandbox.ytmvault.domain.PeriodicReport
 import dev.yesandbox.ytmvault.domain.PeriodicReportType
@@ -61,6 +62,8 @@ import dev.yesandbox.ytmvault.scrobbler.LastFmSessionVault
 import dev.yesandbox.ytmvault.scrobbler.ListenBrainzSessionVault
 import dev.yesandbox.ytmvault.sync.ImmutableSyncEngine
 import dev.yesandbox.ytmvault.sync.PlaylistBrowseIdParser
+import dev.yesandbox.ytmvault.ui.components.dayLabel
+import dev.yesandbox.ytmvault.ui.components.playCount
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
@@ -88,6 +91,8 @@ enum class VaultDestination(
     INSIGHTS(label = "Insights", shortBadge = "I"),
     SETTINGS(label = "Settings", shortBadge = "S"),
     ;
+
+    val routeId: String get() = name.lowercase()
 
     companion object {
         val primaryDestinations: List<VaultDestination> = listOf(LIBRARY, EXPLORE, INSIGHTS)
@@ -141,6 +146,18 @@ data class VaultUiState(
     val selectedDestination: VaultDestination = VaultDestination.LIBRARY,
     val isFullPlayerOpen: Boolean = false,
     val isVaultAdvancedHubOpen: Boolean = false,
+    val isDesktopSidePanelOpen: Boolean = true,
+    val isSyncSheetOpen: Boolean = false,
+    val isQuickActivityOpen: Boolean = false,
+    val isPaletteBrowserOpen: Boolean = false,
+    val isYouTubeLoginOpen: Boolean = false,
+    val isPortabilitySheetOpen: Boolean = false,
+    val portabilitySheetMode: PortabilitySheetMode = PortabilitySheetMode.EXPORT,
+    val portabilityPreviewJson: String = "",
+    val manualReplaceTarget: Track? = null,
+    val removeConfirmTarget: Track? = null,
+    val healingVideoId: String? = null,
+    val isTombstoneFocusFilter: Boolean = false,
     val health: VaultHealthSummary =
         VaultHealthSummary(
             totalPlaylists = 0,
@@ -216,7 +233,65 @@ data class VaultUiState(
     val periodicReports: ImmutableList<PeriodicReport> = persistentListOf(),
     val pendingReportBanner: PeriodicReport? = null,
     val isGeneratingReport: Boolean = false,
-)
+) {
+    val healthSummary: VaultHealthSummary get() = health
+    val isP2pHosting: Boolean get() = isPeerServerRunning
+    val p2pEndpointLabel: String get() = peerEndpointLabel ?: "LAN Host Idle"
+    val peerHostAddress: String get() = peerEndpointLabel ?: ""
+    val peerPairingPin: String get() = peerPin ?: ""
+    val lastFmPendingToken: String? get() = pendingLastFmAuthToken
+    val lastFmApprovalUrl: String? get() = lastFmAuthApprovalUrl
+    val insights: InsightsSnapshot
+        get() {
+            val totalPlays = listeningSummary.totalPlays
+            val avgDaily =
+                if (insightsDailySeries.isEmpty()) {
+                    0f
+                } else {
+                    insightsDailySeries.sumOf { it.playCount }.toFloat() / insightsDailySeries.size
+                }
+            val peakDay = insightsDailySeries.maxByOrNull { it.playCount }
+            val playsPerArtist =
+                if (listeningSummary.uniqueArtists > 0) {
+                    totalPlays.toFloat() / listeningSummary.uniqueArtists
+                } else {
+                    0f
+                }
+            val playsPerTrack =
+                if (listeningSummary.uniqueTracks > 0) {
+                    totalPlays.toFloat() / listeningSummary.uniqueTracks
+                } else {
+                    0f
+                }
+            val albumConc =
+                if (totalPlays > 0L && topAlbums.isNotEmpty()) {
+                    ((topAlbums.first().playCount.toFloat() / totalPlays) * 100f).toInt().coerceIn(0, 100)
+                } else {
+                    0
+                }
+            return InsightsSnapshot(
+                period = insightsPeriod,
+                sourceFilter = insightsSourceFilter,
+                summary = listeningSummary,
+                deltaMetrics = insightsDeltaMetrics,
+                dailySeries = insightsDailySeries,
+                avgDailyPlays = avgDaily,
+                mostActiveDayLabel = peakDay?.dayLabel ?: "—",
+                mostActiveDayPlays = peakDay?.playCount ?: 0,
+                streaks = listeningStreaks,
+                clock = listeningClock,
+                ratios = MusicRatioMetrics(playsPerArtist, playsPerTrack, albumConc),
+                discovery = insightsDiscovery,
+                genres = insightsTopGenres,
+                decades = insightsDecades,
+                fingerprint = insightsFingerprint,
+                topArtists = topArtists,
+                topTracks = topTracks,
+                topAlbums = topAlbums,
+                recentPlays = recentPlays,
+            )
+        }
+}
 
 /**
  * Coordinates repository queries, sync/download actions, and local analytics for the UI.
@@ -962,6 +1037,73 @@ class VaultViewModel(
 
     fun clearDiagnostics() {
         diagnosticsCoordinator.clear()
+    }
+
+    fun setDesktopSidePanelOpen(open: Boolean) {
+        _uiState.update { it.copy(isDesktopSidePanelOpen = open) }
+    }
+
+    fun toggleDesktopSidePanel() {
+        _uiState.update { it.copy(isDesktopSidePanelOpen = !it.isDesktopSidePanelOpen) }
+    }
+
+    fun setSyncSheetOpen(open: Boolean) {
+        _uiState.update { it.copy(isSyncSheetOpen = open) }
+    }
+
+    fun setQuickActivityOpen(open: Boolean) {
+        _uiState.update { it.copy(isQuickActivityOpen = open) }
+    }
+
+    fun setPaletteBrowserOpen(open: Boolean) {
+        _uiState.update { it.copy(isPaletteBrowserOpen = open) }
+    }
+
+    fun setYouTubeLoginOpen(open: Boolean) {
+        _uiState.update { it.copy(isYouTubeLoginOpen = open) }
+    }
+
+    fun openPortabilitySheet(mode: PortabilitySheetMode = PortabilitySheetMode.EXPORT) {
+        _uiState.update {
+            it.copy(
+                isPortabilitySheetOpen = true,
+                portabilitySheetMode = mode,
+            )
+        }
+    }
+
+    fun dismissPortabilitySheet() {
+        _uiState.update { it.copy(isPortabilitySheetOpen = false) }
+    }
+
+    fun setManualReplaceTarget(track: Track?) {
+        _uiState.update { it.copy(manualReplaceTarget = track) }
+    }
+
+    fun setRemoveConfirmTarget(track: Track?) {
+        _uiState.update { it.copy(removeConfirmTarget = track) }
+    }
+
+    fun toggleTombstoneFocusFilter() {
+        _uiState.update { it.copy(isTombstoneFocusFilter = !it.isTombstoneFocusFilter) }
+    }
+
+    fun togglePinPlaylist(playlist: Playlist) {
+        val prefs = _uiState.value.userPreferences
+        val updated =
+            if (playlist.id in prefs.pinnedPlaylistIds) {
+                prefs.pinnedPlaylistIds - playlist.id
+            } else {
+                prefs.pinnedPlaylistIds + playlist.id
+            }
+        updateUserPreferences(prefs.copy(pinnedPlaylistIds = updated))
+    }
+
+    fun clearCompletedDownloads() {
+        scope.launch {
+            repository.clearCompletedDownloadJobs()
+            refreshVault()
+        }
     }
 
     private fun recordDiagnosticError(

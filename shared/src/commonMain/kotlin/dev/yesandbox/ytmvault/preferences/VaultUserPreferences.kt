@@ -14,6 +14,7 @@ data class VaultUserPreferences(
     val showLyricsByDefault: Boolean = false,
     val confirmLocalRemoval: Boolean = true,
     val showUnavailableTracks: Boolean = true,
+    val pinnedPlaylistIds: Set<String> = emptySet(),
 )
 
 /**

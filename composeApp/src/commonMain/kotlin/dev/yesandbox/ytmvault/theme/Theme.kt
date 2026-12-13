@@ -21,6 +21,9 @@ enum class VaultArtworkCornerStyle(
 ) {
     ROUNDED("Rounded"),
     SOFT("Soft"),
+    ;
+
+    val displayName: String get() = label
 }
 
 @Immutable
@@ -46,6 +49,12 @@ data class VaultThemeChromeConfig(
 ) {
     val borderWidth: Dp get() = if (highContrast) 2.dp else 1.dp
     val useFrostedChrome: Boolean get() = !solidSurfaces && !highContrast
+    val artworkRadius: Dp
+        get() =
+            when (artworkCornerStyle) {
+                VaultArtworkCornerStyle.ROUNDED -> VaultRadii.Medium
+                VaultArtworkCornerStyle.SOFT -> VaultRadii.Small
+            }
 }
 
 @Suppress("ktlint:compose:compositionlocal-allowlist")

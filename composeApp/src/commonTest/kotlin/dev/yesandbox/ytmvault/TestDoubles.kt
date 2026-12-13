@@ -323,6 +323,10 @@ internal class InMemoryVaultRepository : VaultRepository {
 
     override suspend fun resetStuckRunningJobs(nowIso: String) = Unit
 
+    override suspend fun clearCompletedDownloadJobs() {
+        downloadJobs.removeAll { it.status == DownloadStatus.DONE }
+    }
+
     override suspend fun updateTrackDuration(
         videoId: String,
         durationSec: Int,

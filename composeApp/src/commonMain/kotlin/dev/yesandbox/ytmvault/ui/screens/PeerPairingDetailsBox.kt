@@ -1,129 +1,158 @@
 package dev.yesandbox.ytmvault.ui.screens
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import dev.yesandbox.ytmvault.theme.LocalVaultSemanticColors
 import dev.yesandbox.ytmvault.theme.LocalVaultThemeChromeConfig
 import dev.yesandbox.ytmvault.theme.VaultRadii
-import dev.yesandbox.ytmvault.theme.vaultMonoFontFamily
-import dev.yesandbox.ytmvault.ui.components.VaultIcon
+import dev.yesandbox.ytmvault.theme.vaultMetricNumberStyle
 import dev.yesandbox.ytmvault.ui.components.VaultIconGlyph
 import dev.yesandbox.ytmvault.ui.components.VaultSecondaryButton
+import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 import ytm_vault.composeapp.generated.resources.Res
-import ytm_vault.composeapp.generated.resources.peer_sync_action_copied
-import ytm_vault.composeapp.generated.resources.peer_sync_action_copy_uri
-import ytm_vault.composeapp.generated.resources.peer_sync_endpoint_label
-import ytm_vault.composeapp.generated.resources.peer_sync_pin_label
-import ytm_vault.composeapp.generated.resources.peer_sync_uri_label
+import ytm_vault.composeapp.generated.resources.p2p_copied_feedback
+import ytm_vault.composeapp.generated.resources.p2p_copy_uri
+import ytm_vault.composeapp.generated.resources.p2p_details_endpoint
+import ytm_vault.composeapp.generated.resources.p2p_details_pin
+import ytm_vault.composeapp.generated.resources.p2p_details_uri
 
-@Suppress("LongMethod")
 @Composable
-internal fun PeerPairingDetailsBox(
-    endpointLabel: String,
-    pin: String,
+fun PeerPairingDetailsBox(
+    hostAddress: String,
+    pairingPin: String,
     pairingUri: String,
-    copiedRecently: Boolean,
-    onCopyUri: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val chrome = LocalVaultThemeChromeConfig.current
-    val formattedPin =
-        remember(pin) {
-            if (pin.length == 6) "${pin.substring(0, 3)} ${pin.substring(3)}" else pin
+    val semantics = LocalVaultSemanticColors.current
+    val clipboard = LocalClipboardManager.current
+    var showCopied by remember { mutableStateOf(false) }
+
+    LaunchedEffect(showCopied) {
+        if (showCopied) {
+            delay(1_800L)
+            showCopied = false
         }
-    Surface(
-        shape = RoundedCornerShape(VaultRadii.Medium),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(chrome.borderWidth, MaterialTheme.colorScheme.outlineVariant),
-        modifier = modifier.fillMaxWidth().testTag("peer_pairing_box"),
+    }
+
+    Column(
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(VaultRadii.Medium))
+                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .border(
+                    chrome.borderWidth,
+                    semantics.vaulted.copy(
+                        alpha =
+                        0.45f,
+                    ),
+                    RoundedCornerShape(VaultRadii.Medium),
+                ).padding(12.dp)
+                .testTag("peer_pairing_details_box"),
     ) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = stringResource(Res.string.peer_sync_endpoint_label),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = endpointLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.testTag("peer_endpoint_label"),
-                    )
-                }
-                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = stringResource(Res.string.peer_sync_pin_label),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = formattedPin,
-                        fontFamily = vaultMonoFontFamily(),
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 20.sp,
-                        letterSpacing = 1.5.sp,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.testTag("peer_pin_text"),
-                    )
-                }
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(modifier = Modifier.weight(1.3f)) {
                 Text(
-                    text = stringResource(Res.string.peer_sync_uri_label),
+                    text = stringResource(Res.string.p2p_details_endpoint),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                SelectionContainer {
-                    Text(
-                        text = pairingUri,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.testTag("peer_pairing_uri_text"),
-                    )
-                }
-            }
-            VaultSecondaryButton(
-                onClick = onCopyUri,
-                modifier = Modifier.fillMaxWidth().testTag("peer_copy_uri_button"),
-            ) {
-                VaultIcon(glyph = if (copiedRecently) VaultIconGlyph.CHECK else VaultIconGlyph.COPY, size = 15.dp)
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(Modifier.height(2.dp))
                 Text(
-                    text =
-                        stringResource(
-                            if (copiedRecently) {
-                                Res.string.peer_sync_action_copied
-                            } else {
-                                Res.string.peer_sync_action_copy_uri
-                            },
-                        ),
+                    text = hostAddress,
+                    style = vaultMetricNumberStyle(sizeSp = 13f, weight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Column(
+                horizontalAlignment = Alignment.End,
+                modifier = Modifier.weight(0.7f),
+            ) {
+                Text(
+                    text = stringResource(Res.string.p2p_details_pin),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = pairingPin,
+                    style = vaultMetricNumberStyle(sizeSp = 15f, weight = FontWeight.Bold),
+                    color = semantics.vaulted,
+                    maxLines = 1,
                 )
             }
         }
+
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = stringResource(Res.string.p2p_details_uri),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = pairingUri,
+                style = vaultMetricNumberStyle(sizeSp = 11f),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(VaultRadii.Small))
+                        .background(MaterialTheme.colorScheme.surfaceContainer)
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+            )
+        }
+
+        VaultSecondaryButton(
+            text =
+                if (showCopied) {
+                    stringResource(Res.string.p2p_copied_feedback)
+                } else {
+                    stringResource(Res.string.p2p_copy_uri)
+                },
+            leadingGlyph = if (showCopied) VaultIconGlyph.CHECK_VERIFIED else VaultIconGlyph.COPY,
+            onClick = {
+                clipboard.setText(AnnotatedString(pairingUri))
+                showCopied = true
+            },
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .testTag("peer_copy_uri_button"),
+        )
     }
 }

@@ -431,3 +431,35 @@ private val PALETTE_SPECS: Map<VaultPalette, PaletteSpec> =
                 lightMutedL = 0.38f,
             ),
     )
+
+@Immutable
+data class VaultPaletteBundle(
+    val colorScheme: ColorScheme,
+    val semanticColors: VaultSemanticColors,
+) {
+    val previewSwatches: List<Color>
+        get() = listOf(colorScheme.background, colorScheme.surfaceContainer, colorScheme.onSurface, colorScheme.primary)
+}
+
+fun buildVaultPaletteBundle(
+    palette: VaultPalette,
+    accent: VaultBrandAccent,
+    isDark: Boolean,
+    highContrast: Boolean,
+): VaultPaletteBundle =
+    VaultPaletteBundle(
+        colorScheme =
+            buildVaultColorScheme(
+                isDark = isDark,
+                palette = palette,
+                accent = accent,
+                highContrast = highContrast,
+            ),
+        semanticColors =
+            buildSemanticColors(
+                isDark = isDark,
+                highContrast = highContrast,
+                colorblind = palette == VaultPalette.COLORBLIND,
+                accent = accent,
+            ),
+    )

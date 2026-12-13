@@ -1,283 +1,326 @@
 package dev.yesandbox.ytmvault.ui.screens
-
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.yesandbox.ytmvault.domain.RemoteTrack
 import dev.yesandbox.ytmvault.domain.Track
-import dev.yesandbox.ytmvault.theme.LocalVaultSemanticColors
+import dev.yesandbox.ytmvault.theme.LocalVaultThemeChromeConfig
 import dev.yesandbox.ytmvault.theme.VaultRadii
+import dev.yesandbox.ytmvault.theme.vaultMetricNumberStyle
+import dev.yesandbox.ytmvault.ui.components.TrackArtworkThumb
 import dev.yesandbox.ytmvault.ui.components.VaultBadgeTone
-import dev.yesandbox.ytmvault.ui.components.VaultCard
-import dev.yesandbox.ytmvault.ui.components.VaultIcon
 import dev.yesandbox.ytmvault.ui.components.VaultIconGlyph
 import dev.yesandbox.ytmvault.ui.components.VaultPrimaryButton
 import dev.yesandbox.ytmvault.ui.components.VaultSecondaryButton
 import dev.yesandbox.ytmvault.ui.components.VaultStatusBadge
-import dev.yesandbox.ytmvault.ui.components.artistsLabel
-import dev.yesandbox.ytmvault.ui.components.formatDuration
-import kotlinx.collections.immutable.ImmutableList
+import dev.yesandbox.ytmvault.ui.components.album
+import dev.yesandbox.ytmvault.ui.components.coverResKey
+import dev.yesandbox.ytmvault.ui.components.formatDurationSec
+import dev.yesandbox.ytmvault.ui.components.primaryArtist
+import dev.yesandbox.ytmvault.ui.components.title
 import org.jetbrains.compose.resources.stringResource
 import ytm_vault.composeapp.generated.resources.Res
-import ytm_vault.composeapp.generated.resources.action_cancel
-import ytm_vault.composeapp.generated.resources.action_healing
-import ytm_vault.composeapp.generated.resources.manual_replace_auto_heal
-import ytm_vault.composeapp.generated.resources.manual_replace_confirm
-import ytm_vault.composeapp.generated.resources.manual_replace_hint_default
-import ytm_vault.composeapp.generated.resources.manual_replace_hint_invalid
-import ytm_vault.composeapp.generated.resources.manual_replace_input_label
-import ytm_vault.composeapp.generated.resources.manual_replace_input_placeholder
-import ytm_vault.composeapp.generated.resources.manual_replace_quick_matches
-import ytm_vault.composeapp.generated.resources.manual_replace_title
-import kotlin.math.abs
-
-private object VideoIdParser {
-    private val bareVideoIdRegex = Regex("^[A-Za-z0-9_-]{11}$")
-    private val queryVideoIdRegex = Regex("[?&]v=([A-Za-z0-9_-]{11})")
-    private val shortUrlRegex = Regex("(?:youtu\\.be/|youtube\\.com/(?:shorts|embed|live)/)([A-Za-z0-9_-]{11})")
-
-    fun parseVideoId(rawInput: String): String? {
-        val trimmed = rawInput.trim()
-        return when {
-            trimmed.isEmpty() -> null
-            bareVideoIdRegex.matches(trimmed) -> trimmed
-            else ->
-                queryVideoIdRegex.find(trimmed)?.groupValues?.get(1)
-                    ?: shortUrlRegex.find(trimmed)?.groupValues?.get(1)
-        }
-    }
-}
+import ytm_vault.composeapp.generated.resources.badge_tombstoned
+import ytm_vault.composeapp.generated.resources.playlist_healing_progress
+import ytm_vault.composeapp.generated.resources.replace_apply
+import ytm_vault.composeapp.generated.resources.replace_auto_heal_cta
+import ytm_vault.composeapp.generated.resources.replace_bind_candidate
+import ytm_vault.composeapp.generated.resources.replace_candidates_empty
+import ytm_vault.composeapp.generated.resources.replace_candidates_header
+import ytm_vault.composeapp.generated.resources.replace_input_label
+import ytm_vault.composeapp.generated.resources.replace_input_placeholder
+import ytm_vault.composeapp.generated.resources.replace_sheet_subtitle
+import ytm_vault.composeapp.generated.resources.replace_sheet_title
+import ytm_vault.composeapp.generated.resources.sync_cancel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ManualReplacementSheet(
     track: Track,
-    candidates: ImmutableList<RemoteTrack>,
-    isHealingTracks: Boolean,
+    replacementCandidates: List<RemoteTrack>,
     isExpandedLayout: Boolean,
-    onAutoHeal: () -> Unit,
-    onBindReplacement: (String) -> Unit,
+    isHealingTracks: Boolean,
+    onAutoHeal: (String) -> Unit,
+    onBindReplacement: (String, String) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var input by rememberSaveable(track.videoId) { mutableStateOf("") }
-    val parsedVideoId = remember(input) { VideoIdParser.parseVideoId(input) }
-    val rankedCandidates =
-        remember(candidates, track.artists, track.durationSec) {
-            candidates
-                .sortedByDescending { c ->
-                    val artistBonus = if (c.artists.any { it in track.artists }) 25 else 0
-                    val durationBonus = if (abs(c.durationSec - track.durationSec) <= 5) 15 else 0
-                    artistBonus + durationBonus
-                }.take(2)
-        }
-
-    val sheetBody: @Composable (Modifier) -> Unit = { bodyMod ->
-        ManualReplacementBody(
-            track = track,
-            input = input,
-            parsedVideoId = parsedVideoId,
-            candidates = rankedCandidates,
-            isHealingTracks = isHealingTracks,
-            onInputChange = { input = it },
-            onAutoHeal = onAutoHeal,
-            onConfirmManualId = onBindReplacement,
-            onSelectCandidate = { candidate -> onBindReplacement(candidate.videoId) },
-            onDismiss = onDismiss,
-            modifier = bodyMod,
-        )
-    }
-
     if (isExpandedLayout) {
         AlertDialog(
             onDismissRequest = onDismiss,
-            modifier = modifier.testTag("manual_replacement_dialog"),
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
             shape = RoundedCornerShape(VaultRadii.Sheet),
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            title =
+                { Text(stringResource(Res.string.replace_sheet_title), style = MaterialTheme.typography.titleLarge) },
+            text = {
+                ManualReplacementBody(
+                    track,
+                    replacementCandidates,
+                    isHealingTracks,
+                    onAutoHeal,
+                    onBindReplacement,
+                    onDismiss,
+                )
+            },
             confirmButton = {},
-            text = { sheetBody(Modifier) },
+            modifier = modifier,
         )
     } else {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
             onDismissRequest = onDismiss,
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            sheetState = sheetState,
             shape = RoundedCornerShape(topStart = VaultRadii.Sheet, topEnd = VaultRadii.Sheet),
-            modifier = modifier.testTag("manual_replacement_sheet"),
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            modifier = modifier,
         ) {
-            sheetBody(Modifier.padding(horizontal = 20.dp))
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
+                Text(stringResource(Res.string.replace_sheet_title), style = MaterialTheme.typography.titleLarge)
+                Spacer(Modifier.height(6.dp))
+                ManualReplacementBody(
+                    track,
+                    replacementCandidates,
+                    isHealingTracks,
+                    onAutoHeal,
+                    onBindReplacement,
+                    onDismiss,
+                )
+                Spacer(Modifier.height(20.dp))
+            }
         }
     }
 }
 
-@Suppress("LongMethod", "LongParameterList")
 @Composable
 private fun ManualReplacementBody(
     track: Track,
-    input: String,
-    parsedVideoId: String?,
-    candidates: List<RemoteTrack>,
+    replacementCandidates: List<RemoteTrack>,
     isHealingTracks: Boolean,
-    onInputChange: (String) -> Unit,
-    onAutoHeal: () -> Unit,
-    onConfirmManualId: (String) -> Unit,
-    onSelectCandidate: (RemoteTrack) -> Unit,
+    onAutoHeal: (String) -> Unit,
+    onBindReplacement: (String, String) -> Unit,
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    val semantics = LocalVaultSemanticColors.current
-    val showError = input.isNotBlank() && parsedVideoId == null
+    val chrome = LocalVaultThemeChromeConfig.current
+    var replacementInput by remember(track.videoId) { mutableStateOf(track.replacementVideoId.orEmpty()) }
 
-    Column(
-        modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            VaultIcon(glyph = VaultIconGlyph.LINK, size = 20.dp, tint = semantics.info)
-            Text(stringResource(Res.string.manual_replace_title), style = MaterialTheme.typography.headlineSmall)
-        }
-        Surface(
-            shape = RoundedCornerShape(VaultRadii.Medium),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            modifier = Modifier.fillMaxWidth(),
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = stringResource(Res.string.replace_sheet_subtitle),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(VaultRadii.Medium))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .border(
+                        chrome.borderWidth,
+                        MaterialTheme.colorScheme.outlineVariant,
+                        RoundedCornerShape(VaultRadii.Medium),
+                    ).padding(10.dp),
         ) {
-            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            TrackArtworkThumb(
+                coverResKey = track.coverResKey,
+                thumbnailUrl = track.localCoverPath ?: track.thumbnailUrl,
+                size = 48.dp,
+                contentDescription = null,
+                cornerRadius = VaultRadii.Small,
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
                 Text(
                     track.title,
-                    style = MaterialTheme.typography.titleMedium,
+                    style =
+                        MaterialTheme.typography.titleSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "${track.artistsLabel} · ${formatDuration(track.durationSec)}",
+                    text = "${track.primaryArtist} · ${track.album}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    text = "Original ID: ${track.videoId}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Row(
+                    verticalAlignment =
+                        Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    VaultStatusBadge(stringResource(Res.string.badge_tombstoned), VaultBadgeTone.TOMBSTONED)
+                    Text(
+                        track.videoId,
+                        style =
+                            vaultMetricNumberStyle(10f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
+
+        if (isHealingTracks) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+            ) {
+                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(10.dp))
+                Text(stringResource(Res.string.playlist_healing_progress), style = MaterialTheme.typography.labelLarge)
+            }
+        } else {
+            VaultPrimaryButton(
+                text = stringResource(Res.string.replace_auto_heal_cta),
+                leadingGlyph = VaultIconGlyph.HEAL,
+                onClick = { onAutoHeal(track.videoId) },
+                modifier = Modifier.fillMaxWidth().testTag("manual_replace_auto_heal"),
+            )
+        }
+
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
         OutlinedTextField(
-            value = input,
-            onValueChange = onInputChange,
-            label = { Text(stringResource(Res.string.manual_replace_input_label)) },
-            placeholder = { Text(stringResource(Res.string.manual_replace_input_placeholder)) },
+            value = replacementInput,
+            onValueChange = { replacementInput = it },
+            enabled = !isHealingTracks,
             singleLine = true,
-            isError = showError,
-            supportingText = {
-                when {
-                    parsedVideoId != null ->
-                        Text(
-                            text = "Detected video ID: $parsedVideoId",
-                            color = semantics.vaulted,
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                    showError ->
-                        Text(
-                            stringResource(Res.string.manual_replace_hint_invalid),
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    else -> Text(stringResource(Res.string.manual_replace_hint_default))
-                }
-            },
+            label = { Text(stringResource(Res.string.replace_input_label)) },
+            placeholder = { Text(stringResource(Res.string.replace_input_placeholder)) },
             shape = RoundedCornerShape(VaultRadii.Medium),
             modifier = Modifier.fillMaxWidth().testTag("manual_replace_input"),
         )
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            VaultSecondaryButton(onClick = onDismiss, modifier = Modifier.weight(1f).testTag("manual_replace_cancel")) {
-                Text(stringResource(Res.string.action_cancel))
-            }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+            VaultSecondaryButton(
+                text = stringResource(Res.string.sync_cancel),
+                onClick = onDismiss,
+                enabled = !isHealingTracks,
+                modifier = Modifier.weight(1f).testTag("manual_replace_cancel"),
+            )
             VaultPrimaryButton(
-                onClick = { parsedVideoId?.let(onConfirmManualId) },
-                enabled = parsedVideoId != null,
+                text = stringResource(Res.string.replace_apply),
+                leadingGlyph = VaultIconGlyph.REPLACE,
+                enabled = replacementInput.isNotBlank() && !isHealingTracks,
+                onClick = { onBindReplacement(track.videoId, replacementInput.trim()) },
                 modifier = Modifier.weight(1.3f).testTag("manual_replace_confirm"),
-            ) {
-                VaultIcon(glyph = VaultIconGlyph.LINK, size = 16.dp)
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(stringResource(Res.string.manual_replace_confirm))
-            }
+            )
         }
-        VaultSecondaryButton(
-            onClick = onAutoHeal,
-            enabled = !isHealingTracks,
-            modifier = Modifier.fillMaxWidth().testTag("manual_heal_auto_btn"),
-        ) {
-            if (isHealingTracks) {
-                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(stringResource(Res.string.action_healing))
-            } else {
-                VaultIcon(glyph = VaultIconGlyph.HEAL, size = 16.dp, tint = semantics.tombstoned)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(stringResource(Res.string.manual_replace_auto_heal))
-            }
-        }
-        if (candidates.isNotEmpty()) {
+
+        if (replacementCandidates.isNotEmpty()) {
             Text(
-                text = stringResource(Res.string.manual_replace_quick_matches),
+                text = stringResource(Res.string.replace_candidates_header, replacementCandidates.size),
                 style = MaterialTheme.typography.titleSmall,
+            )
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                contentPadding = PaddingValues(bottom = 4.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(max = 200.dp),
+            ) {
+                items(replacementCandidates, key = { it.videoId }) { candidate ->
+                    ReplacementCandidateRow(
+                        candidate = candidate,
+                        enabled = !isHealingTracks,
+                        onSelect = { onBindReplacement(track.videoId, candidate.videoId) },
+                    )
+                }
+            }
+        } else {
+            Text(
+                text = stringResource(Res.string.replace_candidates_empty),
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            candidates.forEach { candidate ->
-                VaultCard(
-                    onClick = { onSelectCandidate(candidate) },
-                    contentPadding = 10.dp,
-                    modifier = Modifier.testTag("manual_candidate_${candidate.videoId}"),
-                ) {
-                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                candidate.title,
-                                style = MaterialTheme.typography.titleSmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            val artistsText = candidate.artists.joinToString(", ")
-                            Text(
-                                text = "$artistsText · ${formatDuration(candidate.durationSec)}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        VaultStatusBadge(label = candidate.videoId, tone = VaultBadgeTone.INFO)
-                    }
-                }
+        }
+    }
+}
+
+@Composable
+private fun ReplacementCandidateRow(
+    candidate: RemoteTrack,
+    enabled: Boolean,
+    onSelect: () -> Unit,
+) {
+    val chrome = LocalVaultThemeChromeConfig.current
+    Surface(
+        shape = RoundedCornerShape(VaultRadii.Medium),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(chrome.borderWidth, MaterialTheme.colorScheme.outlineVariant),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(enabled = enabled, onClick = onSelect)
+                .testTag("replacement_candidate_${candidate.videoId}"),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+        ) {
+            TrackArtworkThumb(
+                candidate.coverResKey,
+                candidate.thumbnailUrl,
+                40.dp,
+                null,
+                cornerRadius = VaultRadii.Small,
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    candidate.title,
+                    style =
+                        MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "${candidate.primaryArtist} · ${formatDurationSec(candidate.durationSec)}",
+                    style = vaultMetricNumberStyle(11f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            TextButton(onClick = onSelect, enabled = enabled, modifier = Modifier.defaultMinSize(48.dp, 48.dp)) {
+                Text(stringResource(Res.string.replace_bind_candidate))
             }
         }
     }

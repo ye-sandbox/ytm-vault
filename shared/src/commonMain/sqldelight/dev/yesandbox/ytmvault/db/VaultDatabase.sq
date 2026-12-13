@@ -307,6 +307,9 @@ WHERE status = 'RUNNING';
 selectAllDownloadJobs:
 SELECT * FROM download_jobs ORDER BY priority DESC, created_at ASC;
 
+deleteCompletedDownloadJobs:
+DELETE FROM download_jobs WHERE status = 'DONE';
+
 CREATE TABLE listening_events (
     id TEXT PRIMARY KEY NOT NULL,
     video_id TEXT REFERENCES tracks(video_id) ON DELETE SET NULL,

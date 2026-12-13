@@ -1,8 +1,11 @@
-@file:Suppress("MatchingDeclarationName", "CyclomaticComplexMethod")
+@file:Suppress("MatchingDeclarationName")
 
 package dev.yesandbox.ytmvault.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,442 +15,336 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.yesandbox.ytmvault.domain.AlbumPlayStat
 import dev.yesandbox.ytmvault.domain.ArtistPlayStat
 import dev.yesandbox.ytmvault.domain.DiscoveryMetrics
 import dev.yesandbox.ytmvault.domain.TrackPlayStat
+import dev.yesandbox.ytmvault.theme.LocalVaultSemanticColors
+import dev.yesandbox.ytmvault.theme.LocalVaultThemeChromeConfig
 import dev.yesandbox.ytmvault.theme.VaultRadii
+import dev.yesandbox.ytmvault.theme.vaultMetricNumberStyle
+import dev.yesandbox.ytmvault.theme.vaultTactilePress
 import dev.yesandbox.ytmvault.ui.components.TrackArtworkThumb
+import dev.yesandbox.ytmvault.ui.components.VaultBadgeTone
 import dev.yesandbox.ytmvault.ui.components.VaultCard
-import kotlinx.collections.immutable.ImmutableList
+import dev.yesandbox.ytmvault.ui.components.VaultStatusBadge
+import dev.yesandbox.ytmvault.ui.components.album
+import dev.yesandbox.ytmvault.ui.components.artist
+import dev.yesandbox.ytmvault.ui.components.coverResKey
+import dev.yesandbox.ytmvault.ui.components.durationSec
+import dev.yesandbox.ytmvault.ui.components.isNewDiscovery
+import dev.yesandbox.ytmvault.ui.components.plays
+import dev.yesandbox.ytmvault.ui.components.title
 import org.jetbrains.compose.resources.stringResource
 import ytm_vault.composeapp.generated.resources.Res
-import ytm_vault.composeapp.generated.resources.insights_discovery_percent
-import ytm_vault.composeapp.generated.resources.insights_discovery_top_new
-import ytm_vault.composeapp.generated.resources.insights_play_plural
-import ytm_vault.composeapp.generated.resources.insights_play_singular
-import ytm_vault.composeapp.generated.resources.insights_tab_albums
-import ytm_vault.composeapp.generated.resources.insights_tab_artists
-import ytm_vault.composeapp.generated.resources.insights_tab_tracks
+import ytm_vault.composeapp.generated.resources.insights_discovery_albums
+import ytm_vault.composeapp.generated.resources.insights_discovery_artists
+import ytm_vault.composeapp.generated.resources.insights_discovery_new_badge
+import ytm_vault.composeapp.generated.resources.insights_discovery_tracks
+import ytm_vault.composeapp.generated.resources.insights_rankings_title
 import ytm_vault.composeapp.generated.resources.insights_top_albums
 import ytm_vault.composeapp.generated.resources.insights_top_artists
 import ytm_vault.composeapp.generated.resources.insights_top_tracks
-import kotlin.math.roundToInt
 
-enum class InsightsRankingTab { ARTISTS, TRACKS, ALBUMS }
+enum class RankingsTab { ARTISTS, TRACKS, ALBUMS }
 
-private data class RankedEntry(
-    val id: String,
-    val title: String,
-    val subtitle: String,
-    val plays: Long,
-    val coverUrl: String? = null,
-)
-
-private data class DiscoveryFooterInfo(
-    val newPercent: Int,
-    val topNewLabel: String?,
-)
-
-@Suppress("LongMethod")
 @Composable
 fun InsightsCompactRankingsSection(
-    topArtists: ImmutableList<ArtistPlayStat>,
-    topTracks: ImmutableList<TrackPlayStat>,
-    topAlbums: ImmutableList<AlbumPlayStat>,
-    selectedTab: InsightsRankingTab,
-    onSelectTab: (InsightsRankingTab) -> Unit,
+    discovery: DiscoveryMetrics,
+    topArtists: List<ArtistPlayStat>,
+    topTracks: List<TrackPlayStat>,
+    topAlbums: List<AlbumPlayStat>,
     modifier: Modifier = Modifier,
-    discovery: DiscoveryMetrics? = null,
 ) {
-    val available =
-        remember(topArtists, topTracks, topAlbums) {
-            buildList {
-                if (topArtists.isNotEmpty()) add(InsightsRankingTab.ARTISTS)
-                if (topTracks.isNotEmpty()) add(InsightsRankingTab.TRACKS)
-                if (topAlbums.isNotEmpty()) add(InsightsRankingTab.ALBUMS)
-            }
-        }
-    if (available.isEmpty()) return
-    val active = if (selectedTab in available) selectedTab else available.first()
+    var selectedTab by rememberSaveable { mutableStateOf(RankingsTab.ARTISTS) }
+    val chrome = LocalVaultThemeChromeConfig.current
 
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (available.size > 1) {
-            Surface(
-                modifier = Modifier.fillMaxWidth().testTag("insights_ranking_tabs"),
-                shape = RoundedCornerShape(VaultRadii.Medium),
-                color = MaterialTheme.colorScheme.surfaceContainer,
+    VaultCard(modifier = modifier.fillMaxWidth().testTag("insights_compact_rankings")) {
+        Text(stringResource(Res.string.insights_rankings_title), style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(10.dp))
+        DiscoverySummaryStrip(discovery = discovery)
+        Spacer(Modifier.height(12.dp))
+        Surface(
+            shape = RoundedCornerShape(VaultRadii.Medium),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = BorderStroke(chrome.borderWidth, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.fillMaxWidth().padding(4.dp),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    available.forEach { tab ->
-                        val isSelected = tab == active
-                        val label =
-                            stringResource(
-                                when (tab) {
-                                    InsightsRankingTab.ARTISTS -> Res.string.insights_tab_artists
-                                    InsightsRankingTab.TRACKS -> Res.string.insights_tab_tracks
-                                    InsightsRankingTab.ALBUMS -> Res.string.insights_tab_albums
-                                },
-                            )
-                        Surface(
-                            onClick = { onSelectTab(tab) },
-                            shape = RoundedCornerShape(VaultRadii.Small),
+                RankingsTab.entries.forEach { tab ->
+                    val isSelected = selectedTab == tab
+                    val interaction = remember { MutableInteractionSource() }
+                    val label =
+                        when (tab) {
+                            RankingsTab.ARTISTS -> stringResource(Res.string.insights_top_artists)
+                            RankingsTab.TRACKS -> stringResource(Res.string.insights_top_tracks)
+                            RankingsTab.ALBUMS -> stringResource(Res.string.insights_top_albums)
+                        }
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clip(RoundedCornerShape(VaultRadii.Small))
+                                .background(
+                                    if (isSelected) {
+                                        MaterialTheme.colorScheme.secondaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerHigh
+                                    },
+                                ).vaultTactilePress(interaction, reduceMotion = chrome.reduceMotion)
+                                .clickable(
+                                    interactionSource = interaction,
+                                    indication = ripple(),
+                                    role = Role.Tab,
+                                    onClick = { selectedTab = tab },
+                                ).semantics { selected = isSelected }
+                                .testTag("insights_ranking_tab_${tab.name.lowercase()}"),
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelMedium,
                             color =
                                 if (isSelected) {
-                                    MaterialTheme.colorScheme.primaryContainer
+                                    MaterialTheme.colorScheme.onSecondaryContainer
                                 } else {
-                                    MaterialTheme.colorScheme.surfaceContainer
+                                    MaterialTheme.colorScheme.onSurfaceVariant
                                 },
-                            modifier =
-                                Modifier
-                                    .weight(1f)
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("insights_tab_${tab.name.lowercase()}"),
-                        ) {
-                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color =
-                                        if (isSelected) {
-                                            MaterialTheme.colorScheme.onPrimaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                    maxLines = 1,
-                                )
-                            }
-                        }
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
             }
         }
-        when (active) {
-            InsightsRankingTab.ARTISTS ->
-                RankedChartCard(
-                    title = stringResource(Res.string.insights_top_artists),
-                    entries = topArtists.toArtistEntries(),
-                    cardTestTag = "insights_top_artists_card",
-                    discoveryFooter =
-                        discovery?.let {
-                            DiscoveryFooterInfo(
-                                newPercent = it.newArtistsPercent.roundToInt(),
-                                topNewLabel = it.topNewArtist?.artistName,
-                            )
-                        },
-                )
-            InsightsRankingTab.TRACKS ->
-                RankedChartCard(
-                    title = stringResource(Res.string.insights_top_tracks),
-                    entries = topTracks.toTrackEntries(),
-                    cardTestTag = "insights_top_tracks_card",
-                    discoveryFooter =
-                        discovery?.let {
-                            DiscoveryFooterInfo(
-                                newPercent = it.newTracksPercent.roundToInt(),
-                                topNewLabel = it.topNewTrack?.let { t -> "${t.trackTitle} · ${t.artistName}" },
-                            )
-                        },
-                )
-            InsightsRankingTab.ALBUMS ->
-                RankedChartCard(
-                    title = stringResource(Res.string.insights_top_albums),
-                    entries = topAlbums.toAlbumEntries(),
-                    cardTestTag = "insights_top_albums_card",
-                    discoveryFooter =
-                        discovery?.let {
-                            DiscoveryFooterInfo(
-                                newPercent = it.newAlbumsPercent.roundToInt(),
-                                topNewLabel = it.topNewAlbum?.let { a -> "${a.albumTitle} · ${a.artistName}" },
-                            )
-                        },
-                )
+        Spacer(Modifier.height(12.dp))
+        when (selectedTab) {
+            RankingsTab.ARTISTS -> ArtistsRankList(topArtists)
+            RankingsTab.TRACKS -> TracksRankList(topTracks)
+            RankingsTab.ALBUMS -> AlbumsRankList(topAlbums)
         }
     }
 }
 
 @Composable
 fun InsightsExpandedRankingsGrid(
-    topArtists: ImmutableList<ArtistPlayStat>,
-    topTracks: ImmutableList<TrackPlayStat>,
-    topAlbums: ImmutableList<AlbumPlayStat>,
+    discovery: DiscoveryMetrics,
+    topArtists: List<ArtistPlayStat>,
+    topTracks: List<TrackPlayStat>,
+    topAlbums: List<AlbumPlayStat>,
     modifier: Modifier = Modifier,
-    discovery: DiscoveryMetrics? = null,
 ) {
-    val columns =
-        buildList {
-            val artists = topArtists.toArtistEntries()
-            val tracks = topTracks.toTrackEntries()
-            val albums = topAlbums.toAlbumEntries()
-            if (artists.isNotEmpty()) {
-                add(
-                    RankingColumnSpec(
-                        title = stringResource(Res.string.insights_top_artists),
-                        entries = artists,
-                        tag = "insights_top_artists_card",
-                        footer =
-                            discovery?.let {
-                                DiscoveryFooterInfo(
-                                    newPercent = it.newArtistsPercent.roundToInt(),
-                                    topNewLabel = it.topNewArtist?.artistName,
-                                )
-                            },
-                    ),
-                )
+    Column(
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = modifier.fillMaxWidth().testTag("insights_expanded_rankings"),
+    ) {
+        VaultCard(modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(Res.string.insights_rankings_title), style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(10.dp))
+            DiscoverySummaryStrip(discovery = discovery)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+            VaultCard(modifier = Modifier.weight(1f)) {
+                Text(stringResource(Res.string.insights_top_artists), style = MaterialTheme.typography.titleSmall)
+                Spacer(Modifier.height(10.dp))
+                ArtistsRankList(topArtists.take(5))
             }
-            if (tracks.isNotEmpty()) {
-                add(
-                    RankingColumnSpec(
-                        title = stringResource(Res.string.insights_top_tracks),
-                        entries = tracks,
-                        tag = "insights_top_tracks_card",
-                        footer =
-                            discovery?.let {
-                                DiscoveryFooterInfo(
-                                    newPercent = it.newTracksPercent.roundToInt(),
-                                    topNewLabel = it.topNewTrack?.let { t -> "${t.trackTitle} · ${t.artistName}" },
-                                )
-                            },
-                    ),
-                )
+            VaultCard(modifier = Modifier.weight(1f)) {
+                Text(stringResource(Res.string.insights_top_tracks), style = MaterialTheme.typography.titleSmall)
+                Spacer(Modifier.height(10.dp))
+                TracksRankList(topTracks.take(5))
             }
-            if (albums.isNotEmpty()) {
-                add(
-                    RankingColumnSpec(
-                        title = stringResource(Res.string.insights_top_albums),
-                        entries = albums,
-                        tag = "insights_top_albums_card",
-                        footer =
-                            discovery?.let {
-                                DiscoveryFooterInfo(
-                                    newPercent = it.newAlbumsPercent.roundToInt(),
-                                    topNewLabel = it.topNewAlbum?.let { a -> "${a.albumTitle} · ${a.artistName}" },
-                                )
-                            },
-                    ),
-                )
+            VaultCard(modifier = Modifier.weight(1f)) {
+                Text(stringResource(Res.string.insights_top_albums), style = MaterialTheme.typography.titleSmall)
+                Spacer(Modifier.height(10.dp))
+                AlbumsRankList(topAlbums.take(5))
             }
         }
-    if (columns.isEmpty()) return
+    }
+}
 
-    Row(
-        modifier = modifier.fillMaxWidth().testTag("insights_expanded_rankings_grid"),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.Top,
+@Composable
+private fun DiscoverySummaryStrip(discovery: DiscoveryMetrics) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        DiscoveryPill(
+            stringResource(Res.string.insights_discovery_artists),
+            discovery.newArtistsPercent.toInt(),
+            discovery.newArtistsCount.toInt(),
+            Modifier.weight(1f),
+        )
+        DiscoveryPill(
+            stringResource(Res.string.insights_discovery_albums),
+            discovery.newAlbumsPercent.toInt(),
+            discovery.newAlbumsCount.toInt(),
+            Modifier.weight(1f),
+        )
+        DiscoveryPill(
+            stringResource(Res.string.insights_discovery_tracks),
+            discovery.newTracksPercent.toInt(),
+            discovery.newTracksCount.toInt(),
+            Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun DiscoveryPill(
+    label: String,
+    percent: Int,
+    count: Int,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+        modifier =
+            modifier
+                .clip(RoundedCornerShape(VaultRadii.Small))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .padding(horizontal = 10.dp, vertical = 8.dp),
     ) {
-        columns.forEach { col ->
-            RankedChartCard(
-                title = col.title,
-                entries = col.entries,
-                cardTestTag = col.tag,
-                discoveryFooter = col.footer,
-                modifier = Modifier.weight(1f),
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = "$percent% ($count)",
+            style = vaultMetricNumberStyle(sizeSp = 12f, weight = FontWeight.SemiBold),
+            color = LocalVaultSemanticColors.current.info,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun ArtistsRankList(items: List<ArtistPlayStat>) {
+    Column {
+        items.forEachIndexed { idx, stat ->
+            if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            RankingRowItem(
+                rank = idx + 1,
+                title = stat.artist,
+                subtitle = formatListeningDuration(stat.durationSec),
+                plays = stat.plays,
+                isNewDiscovery = stat.isNewDiscovery,
+                coverResKey = null,
+                isMonoSubtitle = true,
             )
         }
     }
 }
 
-private data class RankingColumnSpec(
-    val title: String,
-    val entries: List<RankedEntry>,
-    val tag: String,
-    val footer: DiscoveryFooterInfo?,
-)
-
-private fun List<ArtistPlayStat>.toArtistEntries(): List<RankedEntry> =
-    take(10).map {
-        RankedEntry(
-            id = "artist_${it.artistName}",
-            title = it.artistName,
-            subtitle = formatListeningTimeHoursMins(it.totalDurationSec),
-            plays = it.playCount,
-            coverUrl = it.coverUrl,
-        )
-    }
-
-private fun List<TrackPlayStat>.toTrackEntries(): List<RankedEntry> =
-    take(10).map {
-        RankedEntry(
-            id = "track_${it.videoId}_${it.trackTitle}",
-            title = it.trackTitle,
-            subtitle = it.artistName,
-            plays = it.playCount,
-            coverUrl = it.coverUrl,
-        )
-    }
-
-private fun List<AlbumPlayStat>.toAlbumEntries(): List<RankedEntry> =
-    take(10).map {
-        RankedEntry(
-            id = "album_${it.albumTitle}_${it.artistName}",
-            title = it.albumTitle,
-            subtitle = it.artistName,
-            plays = it.playCount,
-            coverUrl = it.coverUrl,
-        )
-    }
-
-@Suppress("LongMethod")
 @Composable
-private fun RankedChartCard(
-    title: String,
-    entries: List<RankedEntry>,
-    cardTestTag: String,
-    modifier: Modifier = Modifier,
-    discoveryFooter: DiscoveryFooterInfo? = null,
-) {
-    if (entries.isEmpty()) return
-    val maxPlays = (entries.maxOfOrNull { it.plays } ?: 0L).coerceAtLeast(1L)
+private fun TracksRankList(items: List<TrackPlayStat>) {
+    Column {
+        items.forEachIndexed { idx, stat ->
+            if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            RankingRowItem(idx + 1, stat.title, stat.artist, stat.plays, stat.isNewDiscovery, stat.coverResKey, false)
+        }
+    }
+}
 
-    VaultCard(modifier = modifier.fillMaxWidth().testTag(cardTestTag), contentPadding = 16.dp) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-            Text(
-                text = "#1–#${entries.size}",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+@Composable
+private fun AlbumsRankList(items: List<AlbumPlayStat>) {
+    Column {
+        items.forEachIndexed { idx, stat ->
+            if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            RankingRowItem(idx + 1, stat.album, stat.artist, stat.plays, stat.isNewDiscovery, stat.coverResKey, false)
+        }
+    }
+}
+
+@Composable
+private fun RankingRowItem(
+    rank: Int,
+    title: String,
+    subtitle: String,
+    plays: Int,
+    isNewDiscovery: Boolean,
+    coverResKey: String?,
+    isMonoSubtitle: Boolean,
+) {
+    val newLabel = stringResource(Res.string.insights_discovery_new_badge)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+    ) {
+        Text(
+            text = rank.toString().padStart(2, '0'),
+            style = vaultMetricNumberStyle(sizeSp = 12f, weight = FontWeight.Medium),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(22.dp),
+        )
+        if (coverResKey != null) {
+            Spacer(Modifier.width(6.dp))
+            TrackArtworkThumb(
+                coverResKey = coverResKey,
+                thumbnailUrl = null,
+                size = 38.dp,
+                contentDescription = null,
+                cornerRadius = VaultRadii.Small,
             )
         }
-        Spacer(modifier = Modifier.height(12.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            entries.forEachIndexed { index, entry ->
-                val ratio = (entry.plays.toFloat() / maxPlays.toFloat()).coerceIn(0.06f, 1f)
-                val playLabel =
-                    stringResource(
-                        if (entry.plays == 1L) Res.string.insights_play_singular else Res.string.insights_play_plural,
-                        entry.plays.toInt(),
-                    )
-                Column(
-                    modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(VaultRadii.Small),
-                            color =
-                                if (index == 0) {
-                                    MaterialTheme.colorScheme.primaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerHigh
-                                },
-                            modifier = Modifier.widthIn(min = 32.dp),
-                        ) {
-                            Text(
-                                text = "#${index + 1}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color =
-                                    if (index == 0) {
-                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
-                            )
-                        }
-                        if (index == 0 && !entry.coverUrl.isNullOrBlank()) {
-                            TrackArtworkThumb(
-                                coverPath = entry.coverUrl,
-                                fallbackTitle = entry.title,
-                                size = 38.dp,
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                entry.title,
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                entry.subtitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Text(
-                            playLabel,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                        )
-                    }
-                    Box(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .height(6.dp)
-                                .clip(RoundedCornerShape(VaultRadii.Hairline))
-                                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                    ) {
-                        Box(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth(ratio)
-                                    .height(6.dp)
-                                    .clip(RoundedCornerShape(VaultRadii.Hairline))
-                                    .background(MaterialTheme.colorScheme.primary),
-                        )
-                    }
-                }
-            }
-        }
-        if (discoveryFooter != null) {
-            Spacer(modifier = Modifier.height(12.dp))
+        Spacer(Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Surface(
-                    shape = RoundedCornerShape(VaultRadii.Small),
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                ) {
-                    Text(
-                        text = stringResource(Res.string.insights_discovery_percent, discoveryFooter.newPercent),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                    )
-                }
-                if (!discoveryFooter.topNewLabel.isNullOrBlank()) {
-                    Text(
-                        text = stringResource(Res.string.insights_discovery_top_new, discoveryFooter.topNewLabel),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(start = 8.dp).weight(1f, fill = false),
-                    )
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (isNewDiscovery) {
+                    VaultStatusBadge(label = newLabel, tone = VaultBadgeTone.INFO)
                 }
             }
+            Text(
+                text = subtitle,
+                style =
+                    if (isMonoSubtitle) vaultMetricNumberStyle(sizeSp = 11f) else MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = plays.toString(),
+            style = vaultMetricNumberStyle(sizeSp = 13f, weight = FontWeight.SemiBold),
+            color = LocalVaultSemanticColors.current.vaulted,
+        )
     }
 }

@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -51,9 +52,7 @@ internal fun NotificationPermissionCardContent(
             modifier
                 .fillMaxWidth()
                 .testTag("notification_permission_card"),
-        containerColor = semantics.infoContainer,
-        borderColor = semantics.info.copy(alpha = 0.38f),
-        contentPadding = 14.dp,
+        contentPadding = PaddingValues(14.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -72,6 +71,7 @@ internal fun NotificationPermissionCardContent(
             ) {
                 VaultIcon(
                     glyph = VaultIconGlyph.BELL,
+                    contentDescription = null,
                     size = 18.dp,
                     tint = semantics.info,
                 )

@@ -1,7 +1,7 @@
 package dev.yesandbox.ytmvault.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,12 +11,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -24,7 +22,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.yesandbox.ytmvault.domain.VaultHealthSummary
 import dev.yesandbox.ytmvault.theme.LocalVaultSemanticColors
@@ -33,97 +32,92 @@ import dev.yesandbox.ytmvault.theme.VaultRadii
 import dev.yesandbox.ytmvault.theme.vaultMetricNumberStyle
 import dev.yesandbox.ytmvault.ui.components.VaultBadgeTone
 import dev.yesandbox.ytmvault.ui.components.VaultCard
-import dev.yesandbox.ytmvault.ui.components.VaultIcon
 import dev.yesandbox.ytmvault.ui.components.VaultIconGlyph
-import dev.yesandbox.ytmvault.ui.components.VaultSecondaryButton
+import dev.yesandbox.ytmvault.ui.components.VaultPrimaryButton
 import dev.yesandbox.ytmvault.ui.components.VaultStatusBadge
-import dev.yesandbox.ytmvault.ui.components.offlineRatio
 import org.jetbrains.compose.resources.stringResource
 import ytm_vault.composeapp.generated.resources.Res
-import ytm_vault.composeapp.generated.resources.action_auto_heal_all
+import ytm_vault.composeapp.generated.resources.advanced_health_failed
+import ytm_vault.composeapp.generated.resources.advanced_health_paused
+import ytm_vault.composeapp.generated.resources.advanced_health_pending
+import ytm_vault.composeapp.generated.resources.advanced_health_playlists
+import ytm_vault.composeapp.generated.resources.advanced_health_title
+import ytm_vault.composeapp.generated.resources.advanced_health_tracks
+import ytm_vault.composeapp.generated.resources.advanced_health_unavailable
+import ytm_vault.composeapp.generated.resources.advanced_health_vaulted
+import ytm_vault.composeapp.generated.resources.advanced_maintenance_body
+import ytm_vault.composeapp.generated.resources.advanced_maintenance_healing
+import ytm_vault.composeapp.generated.resources.advanced_maintenance_healthy_badge
+import ytm_vault.composeapp.generated.resources.advanced_maintenance_run_heal
+import ytm_vault.composeapp.generated.resources.advanced_maintenance_title
+import ytm_vault.composeapp.generated.resources.advanced_maintenance_unavailable_badge
+import ytm_vault.composeapp.generated.resources.advanced_sync_card_body
+import ytm_vault.composeapp.generated.resources.advanced_sync_card_cta
+import ytm_vault.composeapp.generated.resources.advanced_sync_card_title
+import ytm_vault.composeapp.generated.resources.sync_in_progress
 
-@Suppress("LongMethod")
 @Composable
 fun VaultHealthCard(
     health: VaultHealthSummary,
-    unavailableCount: Int,
-    isHealingTracks: Boolean,
-    onHealAllUnavailable: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val semantics = LocalVaultSemanticColors.current
-    val chrome = LocalVaultThemeChromeConfig.current
-
-    VaultCard(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .testTag("vault_health_strip"),
-        contentPadding = 16.dp,
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = "Vault Integrity",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = "${health.downloadedTracks} local audio track(s) archived",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            VaultStatusBadge(
-                label = "${health.downloadedTracks}/${health.totalTracks} OFFLINE",
-                tone = VaultBadgeTone.VAULTED,
-                modifier = Modifier.testTag("vault_offline_ratio_pill"),
-            )
+    val offlinePercent =
+        if (health.totalTracks > 0) {
+            ((health.downloadedTracks * 100f) / health.totalTracks).toInt()
+        } else {
+            0
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
-        LinearProgressIndicator(
-            progress = { health.offlineRatio },
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(VaultRadii.Hairline)),
-            color = semantics.vaulted,
-            trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        )
-
-        Spacer(modifier = Modifier.height(14.dp))
+    VaultCard(modifier = modifier.fillMaxWidth().testTag("vault_health_card")) {
         Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            HealthMetricCell(
-                label = "Playlists",
+            Text(
+                text = stringResource(Res.string.advanced_health_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            VaultStatusBadge(
+                label = "$offlinePercent% VAULTED",
+                tone = if (health.unavailableTracks > 0) VaultBadgeTone.QUEUED else VaultBadgeTone.VAULTED,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            HealthKpiTile(
+                label = stringResource(Res.string.advanced_health_playlists),
                 value = health.totalPlaylists.toString(),
-                valueColor = MaterialTheme.colorScheme.onSurface,
+                accent = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.weight(1f),
             )
-            HealthMetricCell(
-                label = "Vaulted",
+            HealthKpiTile(
+                label = stringResource(Res.string.advanced_health_tracks),
+                value = health.totalTracks.toString(),
+                accent = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            HealthKpiTile(
+                label = stringResource(Res.string.advanced_health_vaulted),
                 value = health.downloadedTracks.toString(),
-                valueColor = semantics.vaulted,
+                accent = semantics.vaulted,
                 modifier = Modifier.weight(1f),
             )
-            HealthMetricCell(
-                label = "Queued",
-                value = health.pendingJobs.toString(),
-                valueColor = semantics.queued,
-                modifier = Modifier.weight(1f),
-            )
-            HealthMetricCell(
-                label = "Tombstoned",
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            HealthKpiTile(
+                label = stringResource(Res.string.advanced_health_unavailable),
                 value = health.unavailableTracks.toString(),
-                valueColor =
+                accent =
                     if (health.unavailableTracks > 0) {
                         semantics.tombstoned
                     } else {
@@ -131,112 +125,184 @@ fun VaultHealthCard(
                     },
                 modifier = Modifier.weight(1f),
             )
-        }
-
-        if (unavailableCount > 0) {
-            Spacer(modifier = Modifier.height(14.dp))
-            Surface(
-                shape = RoundedCornerShape(VaultRadii.Medium),
-                color = semantics.tombstonedContainer,
-                border =
-                    BorderStroke(
-                        chrome.borderWidth,
-                        semantics.tombstoned.copy(alpha = if (chrome.highContrast) 0.8f else 0.35f),
-                    ),
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .testTag("tombstone_recovery_callout"),
-            ) {
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .size(32.dp)
-                                .background(
-                                    semantics.tombstoned.copy(alpha = 0.16f),
-                                    RoundedCornerShape(VaultRadii.Small),
-                                ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        VaultIcon(
-                            glyph = VaultIconGlyph.WARNING,
-                            size = 18.dp,
-                            tint = semantics.tombstoned,
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "$unavailableCount tombstoned track(s) preserved",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = "Removed on YouTube, kept safe locally. Match via title, artist & duration (±5s).",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    VaultSecondaryButton(
-                        onClick = onHealAllUnavailable,
-                        enabled = !isHealingTracks,
-                        modifier = Modifier.testTag("auto_heal_all_button"),
-                    ) {
-                        if (isHealingTracks) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(14.dp),
-                                strokeWidth = 2.dp,
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Healing…")
-                        } else {
-                            VaultIcon(glyph = VaultIconGlyph.HEAL, size = 15.dp, tint = semantics.tombstoned)
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(stringResource(Res.string.action_auto_heal_all))
-                        }
-                    }
-                }
-            }
+            HealthKpiTile(
+                label = stringResource(Res.string.advanced_health_pending),
+                value = health.pendingJobs.toString(),
+                accent = if (health.pendingJobs > 0) semantics.queued else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            HealthKpiTile(
+                label = stringResource(Res.string.advanced_health_failed),
+                value = health.failedJobs.toString(),
+                accent =
+                    if (health.failedJobs > 0) semantics.tombstoned else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            HealthKpiTile(
+                label = stringResource(Res.string.advanced_health_paused),
+                value = health.pausedJobs.toString(),
+                accent = if (health.pausedJobs > 0) semantics.queued else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }
 
 @Composable
-private fun HealthMetricCell(
+private fun HealthKpiTile(
     label: String,
     value: String,
-    valueColor: Color,
+    accent: Color,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier.semantics(mergeDescendants = true) {},
-        shape = RoundedCornerShape(VaultRadii.Small),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    val chrome = LocalVaultThemeChromeConfig.current
+    Column(
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier =
+            modifier
+                .clip(RoundedCornerShape(VaultRadii.Small))
+                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .border(
+                    chrome.borderWidth,
+                    MaterialTheme.colorScheme.outlineVariant,
+                    RoundedCornerShape(VaultRadii.Small),
+                ).padding(horizontal = 10.dp, vertical = 10.dp),
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-            horizontalAlignment = Alignment.Start,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(
-                text = value,
-                style = vaultMetricNumberStyle(),
-                color = valueColor,
-                maxLines = 1,
+            Box(
+                modifier =
+                    Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(accent),
             )
             Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = value,
+                style = vaultMetricNumberStyle(sizeSp = 17f, weight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
             )
         }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+fun VaultPlaylistSyncCard(
+    isSyncingPlaylist: Boolean,
+    onOpenSyncSheet: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    VaultCard(modifier = modifier.fillMaxWidth().testTag("vault_playlist_sync_card")) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                text = stringResource(Res.string.advanced_sync_card_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            VaultStatusBadge(
+                label = if (isSyncingPlaylist) stringResource(Res.string.sync_in_progress) else "ADDITIVE",
+                tone = if (isSyncingPlaylist) VaultBadgeTone.QUEUED else VaultBadgeTone.INFO,
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = stringResource(Res.string.advanced_sync_card_body),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(12.dp))
+        VaultPrimaryButton(
+            text =
+                if (isSyncingPlaylist) {
+                    stringResource(Res.string.sync_in_progress)
+                } else {
+                    stringResource(Res.string.advanced_sync_card_cta)
+                },
+            leadingGlyph = VaultIconGlyph.SYNC,
+            isLoading = isSyncingPlaylist,
+            enabled = !isSyncingPlaylist,
+            onClick = onOpenSyncSheet,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .testTag("advanced_open_sync_sheet"),
+        )
+    }
+}
+
+@Composable
+fun VaultMaintenanceCard(
+    unavailableCount: Int,
+    isHealingTracks: Boolean,
+    onRunAutoHeal: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    VaultCard(modifier = modifier.fillMaxWidth().testTag("vault_maintenance_card")) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                text = stringResource(Res.string.advanced_maintenance_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            VaultStatusBadge(
+                label =
+                    if (unavailableCount > 0) {
+                        stringResource(Res.string.advanced_maintenance_unavailable_badge, unavailableCount)
+                    } else {
+                        stringResource(Res.string.advanced_maintenance_healthy_badge)
+                    },
+                tone = if (unavailableCount > 0) VaultBadgeTone.TOMBSTONED else VaultBadgeTone.VAULTED,
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = stringResource(Res.string.advanced_maintenance_body),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (isHealingTracks) {
+            Spacer(Modifier.height(10.dp))
+            LinearProgressIndicator(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(VaultRadii.Hairline)),
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        VaultPrimaryButton(
+            text =
+                if (isHealingTracks) {
+                    stringResource(Res.string.advanced_maintenance_healing)
+                } else {
+                    stringResource(Res.string.advanced_maintenance_run_heal)
+                },
+            leadingGlyph = VaultIconGlyph.HEAL,
+            isLoading = isHealingTracks,
+            enabled = unavailableCount > 0 && !isHealingTracks,
+            onClick = onRunAutoHeal,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .testTag("advanced_run_auto_heal"),
+        )
     }
 }

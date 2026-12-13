@@ -1,5 +1,4 @@
 package dev.yesandbox.ytmvault.ui
-
 import dev.yesandbox.ytmvault.diagnostics.DiagnosticEventInput
 import dev.yesandbox.ytmvault.diagnostics.DiagnosticLogger
 import dev.yesandbox.ytmvault.diagnostics.DiagnosticStage
@@ -10,6 +9,9 @@ import dev.yesandbox.ytmvault.lyrics.LyricsLookupQuery
 import dev.yesandbox.ytmvault.lyrics.LyricsProvider
 import dev.yesandbox.ytmvault.player.PlayerQueueItem
 import dev.yesandbox.ytmvault.repository.VaultRepository
+import dev.yesandbox.ytmvault.ui.components.album
+import dev.yesandbox.ytmvault.ui.components.artist
+import dev.yesandbox.ytmvault.ui.components.title
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope

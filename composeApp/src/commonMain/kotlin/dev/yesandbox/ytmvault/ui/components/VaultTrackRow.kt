@@ -1,8 +1,8 @@
 package dev.yesandbox.ytmvault.ui.components
-
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,23 +13,19 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
@@ -37,156 +33,171 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import dev.yesandbox.ytmvault.domain.RemoteStatus
 import dev.yesandbox.ytmvault.domain.Track
 import dev.yesandbox.ytmvault.theme.LocalVaultSemanticColors
 import dev.yesandbox.ytmvault.theme.LocalVaultThemeChromeConfig
 import dev.yesandbox.ytmvault.theme.VaultRadii
+import dev.yesandbox.ytmvault.theme.vaultMetricNumberStyle
+import dev.yesandbox.ytmvault.theme.vaultTactilePress
+import dev.yesandbox.ytmvault.ui.components.album
+import dev.yesandbox.ytmvault.ui.components.coverResKey
+import dev.yesandbox.ytmvault.ui.components.formatDurationSec
+import dev.yesandbox.ytmvault.ui.components.isTombstoned
+import dev.yesandbox.ytmvault.ui.components.isVaulted
+import dev.yesandbox.ytmvault.ui.components.primaryArtist
+import dev.yesandbox.ytmvault.ui.components.title
 import org.jetbrains.compose.resources.stringResource
 import ytm_vault.composeapp.generated.resources.Res
-import ytm_vault.composeapp.generated.resources.player_badge_playing
-import ytm_vault.composeapp.generated.resources.track_playable_offline
+import ytm_vault.composeapp.generated.resources.action_healing
+import ytm_vault.composeapp.generated.resources.badge_replaced
+import ytm_vault.composeapp.generated.resources.badge_stream
+import ytm_vault.composeapp.generated.resources.badge_tombstoned
+import ytm_vault.composeapp.generated.resources.badge_vaulted
 
 @Composable
 fun TrackArtworkThumb(
-    coverPath: String?,
-    fallbackTitle: String,
+    @Suppress("UNUSED_PARAMETER") coverResKey: String,
+    thumbnailUrl: String?,
+    size: Dp,
+    contentDescription: String?,
     modifier: Modifier = Modifier,
-    size: Dp = 48.dp,
-    cornerRadius: Dp = VaultRadii.Small,
+    cornerRadius: Dp? = null,
 ) {
     val chrome = LocalVaultThemeChromeConfig.current
-    val shape = RoundedCornerShape(cornerRadius)
+    val shape = RoundedCornerShape(cornerRadius ?: chrome.artworkRadius)
 
-    Surface(
-        modifier = modifier.size(size),
-        shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(chrome.borderWidth, MaterialTheme.colorScheme.outlineVariant),
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier =
+            modifier
+                .size(size)
+                .clip(shape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
-        if (!coverPath.isNullOrBlank()) {
+        VaultIcon(
+            glyph = VaultIconGlyph.VAULT,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+            size = (size * 0.45f).coerceIn(14.dp, 40.dp),
+        )
+        if (!thumbnailUrl.isNullOrBlank()) {
             AsyncImage(
-                model = coverPath,
-                contentDescription = "$fallbackTitle artwork",
+                model = thumbnailUrl,
+                contentDescription = contentDescription,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().clip(shape),
+                modifier = Modifier.fillMaxSize(),
             )
-        } else {
-            val initials =
-                fallbackTitle
-                    .trim()
-                    .split(" ")
-                    .take(2)
-                    .mapNotNull { it.firstOrNull()?.uppercaseChar() }
-                    .joinToString("")
-                    .ifBlank { "YV" }
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = initials,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
-            }
         }
     }
 }
 
-@Suppress("LongMethod", "CyclomaticComplexMethod")
+/**
+ * Dense archival track row for Library and Playlist Detail views.
+ * Merges semantics on the primary clickable info region (title, artist/album, badges, duration)
+ * while keeping trailing contextual and overflow buttons as separate >= 48.dp targets.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun VaultTrackRow(
     track: Track,
-    onClick: () -> Unit,
+    isActive: Boolean,
+    onPlay: () -> Unit,
+    onEnqueueDownload: () -> Unit,
+    onAutoHeal: () -> Unit,
+    onManualReplace: () -> Unit,
+    onRemoveLocal: () -> Unit,
     modifier: Modifier = Modifier,
-    isActive: Boolean = false,
-    activeVideoId: String? = null,
     isHealing: Boolean = false,
-    onEnqueueDownload: (() -> Unit)? = null,
-    onHealTrack: (() -> Unit)? = null,
-    onBindManualReplacement: (() -> Unit)? = null,
-    onRemoveFromPlaylist: (() -> Unit)? = null,
+    isHealingAny: Boolean = false,
 ) {
-    val semantics = LocalVaultSemanticColors.current
     val chrome = LocalVaultThemeChromeConfig.current
-    val shape = RoundedCornerShape(VaultRadii.Medium)
-    val highlighted = isActive || (activeVideoId != null && activeVideoId == track.videoId)
-    val bgColor = if (highlighted) semantics.selected else MaterialTheme.colorScheme.surfaceContainer
-    val hasOverflowActions = onBindManualReplacement != null || onRemoveFromPlaylist != null
-    val needsRecovery = track.isTombstoned && !track.isVaulted
-    var menuExpanded by remember(track.videoId) { mutableStateOf(false) }
+    val semantics = LocalVaultSemanticColors.current
+    val interaction = remember { MutableInteractionSource() }
 
-    Surface(
-        modifier =
+    val isUnvaultedTombstone = track.isTombstoned && !track.isVaulted
+    val rowBg =
+        when {
+            isActive -> semantics.selected.copy(alpha = 0.45f)
+            isUnvaultedTombstone -> semantics.tombstonedContainer.copy(alpha = 0.24f)
+            else -> Color.Transparent
+        }
+    val verticalPad = if (chrome.compactDensity) 6.dp else 8.dp
+    val subtitle =
+        remember(track.artists, track.album) {
+            val albumLabel = track.album?.takeIf { it.isNotBlank() }
+            if (albumLabel != null) "${track.primaryArtist} · $albumLabel" else track.primaryArtist
+        }
+    val artworkModel =
+        remember(track.localCoverPath, track.thumbnailUrl) {
+            track.localCoverPath?.takeIf { it.isNotBlank() } ?: track.thumbnailUrl
+        }
+
+    val rowModifier =
+        if (track.isTombstoned) {
             modifier
                 .fillMaxWidth()
-                .clip(shape)
-                .clickable(onClick = onClick)
-                .semantics(mergeDescendants = true) {}
-                .testTag("track_row_${track.videoId}"),
-        shape = shape,
-        color = bgColor,
-        border =
-            BorderStroke(
-                chrome.borderWidth,
-                if (highlighted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-            ),
+                .clip(RoundedCornerShape(VaultRadii.Medium))
+                .background(rowBg)
+                .border(
+                    width = chrome.borderWidth,
+                    color = semantics.tombstoned.copy(alpha = 0.35f),
+                    shape = RoundedCornerShape(VaultRadii.Medium),
+                )
+        } else {
+            modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(VaultRadii.Medium))
+                .background(rowBg)
+        }
+
+    Column(
+        modifier = rowModifier.testTag("track_row_${track.videoId}"),
     ) {
-        Column(
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .defaultMinSize(minHeight = 56.dp),
         ) {
             Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier =
                     Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 56.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 56.dp)
+                        .clip(RoundedCornerShape(VaultRadii.Medium))
+                        .vaultTactilePress(interaction, reduceMotion = chrome.reduceMotion)
+                        .clickable(
+                            interactionSource = interaction,
+                            indication = ripple(),
+                            onClick = onPlay,
+                        ).semantics(mergeDescendants = true) {}
+                        .padding(start = 8.dp, top = verticalPad, bottom = verticalPad, end = 4.dp),
             ) {
                 TrackArtworkThumb(
-                    coverPath = track.coverPath,
-                    fallbackTitle = track.title,
+                    coverResKey = track.coverResKey,
+                    thumbnailUrl = artworkModel,
                     size = 48.dp,
+                    contentDescription = null,
+                    cornerRadius = VaultRadii.Small,
                 )
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(Modifier.width(12.dp))
                 Column(
-                    modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(3.dp),
+                    modifier = Modifier.weight(1f),
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        if (highlighted) {
-                            VaultIcon(
-                                glyph = VaultIconGlyph.PLAY,
-                                size = 13.dp,
-                                tint = MaterialTheme.colorScheme.primary,
-                                contentDescription = stringResource(Res.string.player_badge_playing),
-                            )
-                        }
-                        Text(
-                            text = track.title,
-                            style = MaterialTheme.typography.titleMedium,
-                            color =
-                                if (highlighted) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                },
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                    }
                     Text(
-                        text = "${track.artistsLabel} · ${formatDuration(track.durationSec)}",
+                        text = track.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        color =
+                            if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = subtitle,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -196,88 +207,101 @@ fun VaultTrackRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        if (track.isVaulted) {
-                            VaultStatusBadge(
-                                label = track.audioCodec?.uppercase() ?: "VAULTED",
-                                tone = VaultBadgeTone.VAULTED,
-                            )
-                        } else if (!track.isTombstoned) {
-                            VaultStatusBadge(label = "STREAM", tone = VaultBadgeTone.NEUTRAL)
-                        }
-                        if (track.isTombstoned) {
-                            VaultStatusBadge(label = "TOMBSTONED", tone = VaultBadgeTone.TOMBSTONED)
-                        }
-                        if (track.isReplaced) {
-                            VaultStatusBadge(label = "REPLACED", tone = VaultBadgeTone.INFO)
-                        }
-                        if (track.isTombstoned && track.isVaulted) {
-                            Text(
-                                text = stringResource(Res.string.track_playable_offline),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = semantics.vaulted,
-                                modifier =
-                                    Modifier
-                                        .align(Alignment.CenterVertically)
-                                        .testTag("track_playable_offline_${track.videoId}"),
-                            )
-                        }
+                        TrackStatusBadges(track = track, isHealing = isHealing)
                     }
                 }
-                if (!track.isVaulted && !track.isTombstoned && onEnqueueDownload != null) {
-                    IconButton(
-                        onClick = onEnqueueDownload,
-                        modifier =
-                            Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("download_track_${track.videoId}"),
-                    ) {
-                        VaultIcon(
-                            glyph = VaultIconGlyph.DOWNLOAD,
-                            size = 20.dp,
-                            tint = MaterialTheme.colorScheme.primary,
-                            contentDescription = "Queue offline download for ${track.title}",
-                        )
-                    }
-                } else if (!hasOverflowActions && track.isTombstoned && onHealTrack != null) {
-                    IconButton(
-                        onClick = onHealTrack,
-                        enabled = !isHealing,
-                        modifier =
-                            Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("heal_track_${track.videoId}"),
-                    ) {
-                        VaultIcon(
-                            glyph = VaultIconGlyph.HEAL,
-                            size = 20.dp,
-                            tint = semantics.tombstoned,
-                            contentDescription = "Heal tombstoned track ${track.title}",
-                        )
-                    }
-                }
-                if (hasOverflowActions) {
-                    TrackOverflowMenuAnchor(
-                        track = track,
-                        expanded = menuExpanded,
-                        isHealing = isHealing,
-                        onOpen = { menuExpanded = true },
-                        onDismiss = { menuExpanded = false },
-                        onEnqueueDownload = onEnqueueDownload,
-                        onHealTrack = onHealTrack,
-                        onBindManualReplacement = onBindManualReplacement,
-                        onRemoveFromPlaylist = onRemoveFromPlaylist,
-                    )
-                }
-            }
-            if (needsRecovery && (onHealTrack != null || onBindManualReplacement != null)) {
-                Spacer(modifier = Modifier.height(8.dp))
-                TombstoneRecoveryStrip(
-                    track = track,
-                    isHealing = isHealing,
-                    onHealTrack = onHealTrack,
-                    onBindManualReplacement = onBindManualReplacement,
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = formatDurationSec(track.durationSec),
+                    style = vaultMetricNumberStyle(sizeSp = 12f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+
+            VaultTrackRowActions(
+                track = track,
+                isHealing = isHealing,
+                isHealingAny = isHealingAny,
+                onEnqueueDownload = onEnqueueDownload,
+                onAutoHeal = onAutoHeal,
+                onManualReplace = onManualReplace,
+                onRemoveLocal = onRemoveLocal,
+            )
+        }
+
+        if (isUnvaultedTombstone) {
+            VaultTombstoneRecoveryBar(
+                videoId = track.videoId,
+                isHealing = isHealing,
+                isHealingAny = isHealingAny,
+                onAutoHeal = onAutoHeal,
+                onManualReplace = onManualReplace,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TrackStatusBadges(
+    track: Track,
+    isHealing: Boolean,
+) {
+    val codecChip =
+        remember(track.audioCodec, track.bitrateKbps) {
+            val codec = track.audioCodec?.uppercase().orEmpty()
+            val bitrate = track.bitrateKbps?.let { " ${it}k" }.orEmpty()
+            "$codec$bitrate".trim().ifBlank { "AUDIO" }
+        }
+
+    when {
+        track.isTombstoned && track.isVaulted -> {
+            VaultStatusBadge(
+                label = stringResource(Res.string.badge_vaulted),
+                tone = VaultBadgeTone.VAULTED,
+            )
+            VaultStatusBadge(
+                label = stringResource(Res.string.badge_tombstoned),
+                tone = VaultBadgeTone.TOMBSTONED,
+            )
+        }
+        track.isTombstoned -> {
+            VaultStatusBadge(
+                label =
+                    if (isHealing) {
+                        stringResource(Res.string.action_healing)
+                    } else {
+                        stringResource(Res.string.badge_tombstoned)
+                    },
+                tone = VaultBadgeTone.TOMBSTONED,
+            )
+        }
+        track.remoteStatus == RemoteStatus.REPLACED -> {
+            VaultStatusBadge(
+                label = stringResource(Res.string.badge_replaced),
+                tone = VaultBadgeTone.INFO,
+            )
+            if (track.isVaulted) {
+                VaultStatusBadge(
+                    label = codecChip,
+                    tone = VaultBadgeTone.VAULTED,
+                )
+            }
+        }
+        track.isVaulted -> {
+            VaultStatusBadge(
+                label = stringResource(Res.string.badge_vaulted),
+                tone = VaultBadgeTone.VAULTED,
+            )
+            VaultStatusBadge(
+                label = codecChip,
+                tone = VaultBadgeTone.NEUTRAL,
+            )
+        }
+        else -> {
+            VaultStatusBadge(
+                label = stringResource(Res.string.badge_stream),
+                tone = VaultBadgeTone.NEUTRAL,
+            )
         }
     }
 }

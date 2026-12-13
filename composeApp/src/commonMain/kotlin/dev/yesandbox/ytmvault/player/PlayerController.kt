@@ -111,6 +111,43 @@ class PlayerController(
         playQueue(listOf(item), startIndex = 0)
     }
 
+    fun removeFromQueue(index: Int) {
+        val current = _state.value
+        if (index !in current.queue.indices) return
+        val updated = current.queue.toMutableList().apply { removeAt(index) }
+        if (updated.isEmpty()) {
+            _state.update {
+                it.copy(
+                    queue = persistentListOf(),
+                    currentIndex = -1,
+                    status = PlaybackStatus.IDLE,
+                    positionMs = 0L,
+                    durationMs = 0L,
+                    errorMessage = null,
+                )
+            }
+            scope.launch { audioPlayer.stop() }
+            return
+        }
+        val wasCurrent = index == current.currentIndex
+        val nextIndex =
+            when {
+                index < current.currentIndex -> current.currentIndex - 1
+                wasCurrent -> current.currentIndex.coerceAtMost(updated.lastIndex)
+                else -> current.currentIndex
+            }
+        _state.update {
+            it.copy(
+                queue = updated.toImmutableList(),
+                currentIndex = nextIndex,
+                errorMessage = null,
+            )
+        }
+        if (wasCurrent) {
+            startItemAt(nextIndex)
+        }
+    }
+
     fun togglePlayPause() {
         val current = _state.value
         if (current.currentItem == null) return

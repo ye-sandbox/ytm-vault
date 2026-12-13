@@ -1,24 +1,25 @@
 package dev.yesandbox.ytmvault.ui.player
-
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -28,154 +29,196 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.yesandbox.ytmvault.player.PlayerQueueItem
-import dev.yesandbox.ytmvault.player.PlayerUiState
+import dev.yesandbox.ytmvault.theme.LocalVaultSemanticColors
+import dev.yesandbox.ytmvault.theme.LocalVaultThemeChromeConfig
+import dev.yesandbox.ytmvault.theme.VaultArtworkCornerStyle
 import dev.yesandbox.ytmvault.theme.VaultRadii
-import dev.yesandbox.ytmvault.ui.FullPlayerActions
 import dev.yesandbox.ytmvault.ui.components.TrackArtworkThumb
-import dev.yesandbox.ytmvault.ui.components.artistsLabel
-import dev.yesandbox.ytmvault.ui.components.coverPath
-import dev.yesandbox.ytmvault.ui.components.formatDuration
-import dev.yesandbox.ytmvault.ui.components.progress
-import kotlin.math.roundToInt
-import kotlin.math.roundToLong
+import dev.yesandbox.ytmvault.ui.components.VaultEmptyStateCard
+import dev.yesandbox.ytmvault.ui.components.VaultIcon
+import dev.yesandbox.ytmvault.ui.components.VaultIconGlyph
+import dev.yesandbox.ytmvault.ui.components.album
+import dev.yesandbox.ytmvault.ui.components.artist
+import dev.yesandbox.ytmvault.ui.components.coverResKey
+import dev.yesandbox.ytmvault.ui.components.title
+import org.jetbrains.compose.resources.stringResource
+import ytm_vault.composeapp.generated.resources.Res
+import ytm_vault.composeapp.generated.resources.player_backend_unavailable
+import ytm_vault.composeapp.generated.resources.player_empty_body
+import ytm_vault.composeapp.generated.resources.player_empty_close
+import ytm_vault.composeapp.generated.resources.player_empty_title
 
 @Composable
-internal fun PlayerStageContent(
-    active: PlayerQueueItem,
-    playerState: PlayerUiState,
-    actions: FullPlayerActions,
-    resolvedError: String?,
+fun PlayerStageContent(
+    item: PlayerQueueItem,
+    errorMessage: String?,
+    isBackendAvailable: Boolean,
     artworkSize: Dp,
-    reducedMotion: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val durationSec =
-        if (playerState.durationMs > 0L) {
-            (playerState.durationMs / 1000L).toInt()
-        } else {
-            active.durationSec
+    val chrome = LocalVaultThemeChromeConfig.current
+    val resolvedArtworkSize = artworkSize.coerceIn(148.dp, 280.dp)
+    val artworkCornerRadius =
+        when (chrome.artworkCornerStyle) {
+            VaultArtworkCornerStyle.ROUNDED -> VaultRadii.Sheet
+            VaultArtworkCornerStyle.SOFT -> VaultRadii.Small
         }
-    val positionSec = (playerState.positionMs / 1000L).toInt()
-    val subtitle =
-        buildString {
-            append(active.artistsLabel)
-            if (!active.album.isNullOrBlank()) {
-                append(" · ")
-                append(active.album)
-            }
+    val artworkModel =
+        remember(item.localCoverPath, item.thumbnailUrl) {
+            item.localCoverPath?.takeIf { it.isNotBlank() } ?: item.thumbnailUrl
+        }
+    val resolvedError =
+        errorMessage?.takeIf { it.isNotBlank() }
+            ?: if (!isBackendAvailable) stringResource(Res.string.player_backend_unavailable) else null
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Box(
+            modifier =
+                Modifier
+                    .clip(RoundedCornerShape(artworkCornerRadius))
+                    .border(
+                        width = chrome.borderWidth,
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                        shape = RoundedCornerShape(artworkCornerRadius),
+                    ),
+        ) {
+            TrackArtworkThumb(
+                coverResKey = item.coverResKey,
+                thumbnailUrl = artworkModel,
+                size = resolvedArtworkSize,
+                contentDescription = item.title,
+                cornerRadius = artworkCornerRadius,
+                modifier = Modifier.testTag("full_player_artwork"),
+            )
         }
 
-    Column(modifier = modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        TrackArtworkThumb(
-            coverPath = active.coverPath,
-            fallbackTitle = active.title,
-            size = artworkSize,
-            cornerRadius = VaultRadii.Sheet,
+        Spacer(Modifier.height(if (resolvedArtworkSize < 180.dp) 12.dp else 20.dp))
+
+        Text(
+            text = item.title,
+            style =
+                if (resolvedArtworkSize < 180.dp) {
+                    MaterialTheme.typography.titleLarge
+                } else {
+                    MaterialTheme.typography.headlineSmall
+                },
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .testTag("full_player_title"),
         )
-        Spacer(modifier = Modifier.height(16.dp))
-        Column(
-            modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
+
+        Spacer(Modifier.height(4.dp))
+
+        Text(
+            text = item.artist,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .testTag("full_player_artist"),
+        )
+
+        val albumLabel = item.album?.takeIf { it.isNotBlank() }
+        if (albumLabel != null) {
+            Spacer(Modifier.height(2.dp))
             Text(
-                text = active.title,
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.testTag("full_player_title"),
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = albumLabel,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.testTag("full_player_subtitle"),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .testTag("full_player_album"),
             )
         }
+
         if (resolvedError != null) {
-            Spacer(modifier = Modifier.height(12.dp))
-            PlayerErrorBanner(message = resolvedError)
+            Spacer(Modifier.height(12.dp))
+            PlayerErrorBanner(
+                message = resolvedError,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
-        Spacer(modifier = Modifier.height(12.dp))
-        PlayerScrubber(
-            videoId = active.videoId,
-            positionSec = positionSec,
-            durationSec = durationSec,
-            progress = playerState.progress,
-            onSeekTo = { fraction ->
-                val targetMs = (durationSec * 1000L * fraction).roundToLong().coerceAtLeast(0L)
-                actions.onSeekTo(targetMs)
-            },
-        )
-        Spacer(modifier = Modifier.height(12.dp))
-        PlayerTransportBar(playerState = playerState, actions = actions, reducedMotion = reducedMotion)
     }
 }
 
 @Composable
-internal fun PlayerScrubber(
-    videoId: String,
-    positionSec: Int,
-    durationSec: Int,
-    progress: Float,
-    onSeekTo: (Float) -> Unit,
+fun PlayerErrorBanner(
+    message: String,
     modifier: Modifier = Modifier,
 ) {
-    var isDragging by remember(videoId) { mutableStateOf(false) }
-    var dragFraction by remember(videoId) { mutableFloatStateOf(progress) }
-    val displayedProgress = if (isDragging) dragFraction else progress
-    val displayedPositionSec =
-        if (isDragging) {
-            (durationSec * dragFraction).roundToInt().coerceIn(0, durationSec.coerceAtLeast(0))
-        } else {
-            positionSec
-        }
+    val chrome = LocalVaultThemeChromeConfig.current
+    val semantics = LocalVaultSemanticColors.current
 
-    Column(modifier = modifier.fillMaxWidth()) {
-        Slider(
-            value = displayedProgress,
-            onValueChange = { next ->
-                isDragging = true
-                dragFraction = next.coerceIn(0f, 1f)
-            },
-            onValueChangeFinished = {
-                val committed = dragFraction
-                isDragging = false
-                onSeekTo(committed)
-            },
-            colors =
-                SliderDefaults.colors(
-                    thumbColor = MaterialTheme.colorScheme.primary,
-                    activeTrackColor = MaterialTheme.colorScheme.primary,
-                    inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                ),
-            modifier = Modifier.fillMaxWidth().testTag("player_seek_slider"),
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier =
+            modifier
+                .semantics { liveRegion = LiveRegionMode.Polite }
+                .clip(RoundedCornerShape(VaultRadii.Medium))
+                .background(semantics.tombstonedContainer)
+                .border(
+                    width = chrome.borderWidth,
+                    color = semantics.tombstoned.copy(alpha = 0.55f),
+                    shape = RoundedCornerShape(VaultRadii.Medium),
+                ).padding(horizontal = 12.dp, vertical = 10.dp)
+                .testTag("full_player_error_banner"),
+    ) {
+        VaultIcon(
+            glyph = VaultIconGlyph.WARNING,
+            contentDescription = null,
+            tint = semantics.tombstoned,
+            size = 18.dp,
         )
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+fun FullPlayerEmptyState(
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier =
+            modifier
+                .fillMaxSize()
+                .padding(24.dp)
+                .testTag("full_player_empty_state"),
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier.widthIn(max = 420.dp),
         ) {
-            Text(
-                text = formatDuration(displayedPositionSec),
-                style = MaterialTheme.typography.labelMedium,
-                color =
-                    if (isDragging) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                modifier = Modifier.testTag("player_position_time"),
-            )
-            Text(
-                text = formatDuration(durationSec),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.testTag("player_duration_time"),
+            VaultEmptyStateCard(
+                glyph = VaultIconGlyph.VAULT,
+                title = stringResource(Res.string.player_empty_title),
+                body = stringResource(Res.string.player_empty_body),
+                actionLabel = stringResource(Res.string.player_empty_close),
+                onAction = onClose,
             )
         }
     }

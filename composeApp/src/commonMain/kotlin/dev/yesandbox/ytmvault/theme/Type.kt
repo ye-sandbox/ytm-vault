@@ -140,3 +140,17 @@ fun vaultMetricNumberStyle(): TextStyle =
         lineHeight = 22.sp,
         fontFeatureSettings = "tnum",
     )
+
+@Composable
+fun vaultMetricNumberStyle(
+    sizeSp: Float,
+    weight: FontWeight = FontWeight.Medium,
+): TextStyle =
+    TextStyle(
+        fontFamily = vaultMonoFontFamily(),
+        fontWeight = weight,
+        fontSize = sizeSp.sp,
+        lineHeight = (sizeSp + 4f).sp,
+        letterSpacing = 0.sp,
+        fontFeatureSettings = "tnum",
+    )

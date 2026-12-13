@@ -164,6 +164,8 @@ interface VaultRepository {
 
     suspend fun resetStuckRunningJobs(nowIso: String)
 
+    suspend fun clearCompletedDownloadJobs()
+
     @Suppress("LongParameterList")
     suspend fun updateTrackLocalMedia(
         videoId: String,
@@ -580,6 +582,12 @@ class SqlDelightVaultRepository(
     override suspend fun resetStuckRunningJobs(nowIso: String) {
         session.writeImmediate {
             resetRunningDownloadJobs(updated_at = nowIso)
+        }
+    }
+
+    override suspend fun clearCompletedDownloadJobs() {
+        session.writeImmediate {
+            deleteCompletedDownloadJobs()
         }
     }
 

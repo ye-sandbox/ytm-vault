@@ -1,6 +1,5 @@
 package dev.yesandbox.ytmvault.ui.player
-
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -10,14 +9,16 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -25,232 +26,250 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import dev.yesandbox.ytmvault.player.PlayerQueueItem
 import dev.yesandbox.ytmvault.player.PlayerUiState
-import dev.yesandbox.ytmvault.player.RepeatMode
 import dev.yesandbox.ytmvault.theme.LocalVaultSemanticColors
 import dev.yesandbox.ytmvault.theme.LocalVaultThemeChromeConfig
 import dev.yesandbox.ytmvault.theme.VaultRadii
+import dev.yesandbox.ytmvault.theme.vaultMetricNumberStyle
+import dev.yesandbox.ytmvault.theme.vaultTactilePress
 import dev.yesandbox.ytmvault.ui.components.TrackArtworkThumb
 import dev.yesandbox.ytmvault.ui.components.VaultBadgeTone
+import dev.yesandbox.ytmvault.ui.components.VaultIcon
+import dev.yesandbox.ytmvault.ui.components.VaultIconGlyph
 import dev.yesandbox.ytmvault.ui.components.VaultStatusBadge
-import dev.yesandbox.ytmvault.ui.components.artistsLabel
-import dev.yesandbox.ytmvault.ui.components.coverPath
-import dev.yesandbox.ytmvault.ui.components.formatDuration
-import dev.yesandbox.ytmvault.ui.components.isVaulted
+import dev.yesandbox.ytmvault.ui.components.artist
+import dev.yesandbox.ytmvault.ui.components.coverResKey
+import dev.yesandbox.ytmvault.ui.components.formatDurationSec
+import dev.yesandbox.ytmvault.ui.components.title
 import org.jetbrains.compose.resources.stringResource
 import ytm_vault.composeapp.generated.resources.Res
-import ytm_vault.composeapp.generated.resources.player_badge_playing
-import ytm_vault.composeapp.generated.resources.player_provenance_stream
-import ytm_vault.composeapp.generated.resources.player_provenance_vaulted
-import ytm_vault.composeapp.generated.resources.player_up_next_empty
-import ytm_vault.composeapp.generated.resources.player_up_next_header
+import ytm_vault.composeapp.generated.resources.badge_playing
+import ytm_vault.composeapp.generated.resources.player_queue_empty
+import ytm_vault.composeapp.generated.resources.player_queue_item_active_cd
+import ytm_vault.composeapp.generated.resources.player_queue_item_cd
+import ytm_vault.composeapp.generated.resources.player_queue_remove_cd
+import ytm_vault.composeapp.generated.resources.player_up_next_count
 
 @Composable
 fun UpNextQueuePanel(
     playerState: PlayerUiState,
-    onSelectQueueIndex: (Int) -> Unit,
+    onJumpTo: (Int) -> Unit,
+    onRemoveAt: (Int) -> Unit,
     modifier: Modifier = Modifier,
     showHeader: Boolean = true,
-    reducedMotion: Boolean = false,
 ) {
-    Column(modifier = modifier.fillMaxWidth()) {
+    val chrome = LocalVaultThemeChromeConfig.current
+
+    Column(
+        modifier =
+            modifier
+                .fillMaxSize()
+                .testTag("up_next_queue_panel"),
+    ) {
         if (showHeader) {
-            UpNextQueueHeader(playerState = playerState)
-        }
-        if (playerState.queue.isEmpty()) {
-            Box(
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 24.dp),
-                contentAlignment = Alignment.Center,
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
             ) {
                 Text(
-                    text = stringResource(Res.string.player_up_next_empty),
+                    text = stringResource(Res.string.player_up_next_count, playerState.queue.size),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.testTag("up_next_header_title"),
+                )
+                if (playerState.queue.isNotEmpty() && playerState.currentIndex >= 0) {
+                    Text(
+                        text = "${playerState.currentIndex + 1} / ${playerState.queue.size}",
+                        style = vaultMetricNumberStyle(sizeSp = 11f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            HorizontalDivider(
+                thickness = chrome.borderWidth,
+                color = MaterialTheme.colorScheme.outlineVariant,
+            )
+        }
+
+        if (playerState.queue.isEmpty()) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(24.dp)
+                        .testTag("up_next_empty"),
+            ) {
+                Text(
+                    text = stringResource(Res.string.player_queue_empty),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-        } else {
-            LazyColumn(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .testTag("up_next_queue_list"),
-                contentPadding = PaddingValues(vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                itemsIndexed(
-                    items = playerState.queue,
-                    key = { index, item -> "${index}_${item.videoId}" },
-                    contentType = { _, _ -> "queue_item" },
-                ) { index, queueItem ->
-                    UpNextQueueRow(
-                        item = queueItem,
-                        isActive = index == playerState.currentIndex,
-                        reducedMotion = reducedMotion,
-                        onClick = { onSelectQueueIndex(index) },
-                        modifier = Modifier.testTag("queue_item_${index}_${queueItem.videoId}"),
-                    )
-                }
-            }
+            return
         }
-    }
-}
 
-@Composable
-private fun UpNextQueueHeader(
-    playerState: PlayerUiState,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .padding(bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text(
-            text = stringResource(Res.string.player_up_next_header, playerState.queue.size),
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.testTag("up_next_header"),
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (playerState.shuffleEnabled) {
-                VaultStatusBadge(label = "SHUFFLE", tone = VaultBadgeTone.INFO)
-            }
-            if (playerState.repeatMode != RepeatMode.OFF) {
-                val repeatLabel = if (playerState.repeatMode == RepeatMode.ONE) "REPEAT 1" else "REPEAT ALL"
-                VaultStatusBadge(label = repeatLabel, tone = VaultBadgeTone.NEUTRAL)
-            }
-        }
-    }
-}
-
-@Composable
-private fun UpNextQueueRow(
-    item: PlayerQueueItem,
-    isActive: Boolean,
-    reducedMotion: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val semantics = LocalVaultSemanticColors.current
-    val chrome = LocalVaultThemeChromeConfig.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(VaultRadii.Medium)
-
-    val containerColor =
-        when {
-            isActive -> semantics.selected
-            chrome.useFrostedChrome -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f)
-            else -> MaterialTheme.colorScheme.surfaceContainerHigh
-        }
-    val borderColor =
-        when {
-            isActive -> MaterialTheme.colorScheme.primary.copy(alpha = if (chrome.highContrast) 1f else 0.55f)
-            chrome.highContrast -> MaterialTheme.colorScheme.outline
-            else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
-        }
-    val vaultedLabel = stringResource(Res.string.player_provenance_vaulted)
-    val streamLabel = stringResource(Res.string.player_provenance_stream)
-
-    Surface(
-        shape = shape,
-        color = containerColor,
-        border = BorderStroke(chrome.borderWidth, borderColor),
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .playerTactileScale(
-                    interactionSource = interactionSource,
-                    pressedScale = 0.985f,
-                    reducedMotion = reducedMotion,
-                ).clip(shape)
-                .clickable(
-                    interactionSource = interactionSource,
-                    indication = ripple(),
-                    role = Role.Button,
-                    onClick = onClick,
-                ).semantics(mergeDescendants = true) { selected = isActive },
-    ) {
-        Row(
+        LazyColumn(
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
             modifier =
                 Modifier
+                    .weight(1f)
                     .fillMaxWidth()
-                    .defaultMinSize(minHeight = 56.dp)
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                    .testTag("up_next_list"),
+        ) {
+            itemsIndexed(
+                items = playerState.queue,
+                key = { index, item -> "${index}_${item.videoId}" },
+            ) { index, item ->
+                QueueItemRow(
+                    index = index,
+                    item = item,
+                    isActive = index == playerState.currentIndex,
+                    onJumpTo = { onJumpTo(index) },
+                    onRemove = { onRemoveAt(index) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun QueueItemRow(
+    index: Int,
+    item: PlayerQueueItem,
+    isActive: Boolean,
+    onJumpTo: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    val chrome = LocalVaultThemeChromeConfig.current
+    val semantics = LocalVaultSemanticColors.current
+    val rowInteraction = remember { MutableInteractionSource() }
+    val removeInteraction = remember { MutableInteractionSource() }
+    val durationLabel = remember(item.durationSec) { formatDurationSec(item.durationSec) }
+    val artworkModel =
+        remember(item.localCoverPath, item.thumbnailUrl) {
+            item.localCoverPath?.takeIf { it.isNotBlank() } ?: item.thumbnailUrl
+        }
+    val rowCd =
+        stringResource(
+            if (isActive) Res.string.player_queue_item_active_cd else Res.string.player_queue_item_cd,
+            item.title,
+            item.artist,
+            durationLabel,
+        )
+    val removeCd = stringResource(Res.string.player_queue_remove_cd, item.title)
+
+    val rowBackground =
+        when {
+            !isActive -> Color.Transparent
+            chrome.highContrast -> MaterialTheme.colorScheme.secondaryContainer
+            else -> semantics.selected.copy(alpha = 0.48f)
+        }
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 56.dp)
+                .clip(RoundedCornerShape(VaultRadii.Small))
+                .background(rowBackground)
+                .testTag("queue_item_$index"),
+    ) {
+        Row(
             verticalAlignment = Alignment.CenterVertically,
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 56.dp)
+                    .clip(RoundedCornerShape(VaultRadii.Small))
+                    .vaultTactilePress(rowInteraction, reduceMotion = chrome.reduceMotion)
+                    .clickable(
+                        interactionSource = rowInteraction,
+                        indication = ripple(),
+                        onClick = onJumpTo,
+                    ).semantics(mergeDescendants = true) { contentDescription = rowCd }
+                    .padding(start = 8.dp, top = 6.dp, bottom = 6.dp, end = 4.dp),
         ) {
             TrackArtworkThumb(
-                coverPath = item.coverPath,
-                fallbackTitle = item.title,
+                coverResKey = item.coverResKey,
+                thumbnailUrl = artworkModel,
                 size = 40.dp,
-                cornerRadius = VaultRadii.Small,
+                contentDescription = null,
+                cornerRadius = chrome.artworkRadius,
             )
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(Modifier.width(10.dp))
             Column(
-                modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
+                modifier = Modifier.weight(1f),
             ) {
-                Text(
-                    text = item.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                val subtitle =
-                    buildAnnotatedString {
-                        append(item.artistsLabel)
-                        append(" · ")
-                        withStyle(
-                            SpanStyle(
-                                color =
-                                    if (item.isVaulted) {
-                                        semantics.vaulted
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                            ),
-                        ) {
-                            append(if (item.isVaulted) vaultedLabel else streamLabel)
-                        }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = item.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        color =
+                            if (isActive) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (isActive) {
+                        VaultStatusBadge(
+                            label = stringResource(Res.string.badge_playing),
+                            tone = VaultBadgeTone.VAULTED,
+                        )
                     }
+                }
                 Text(
-                    text = subtitle,
+                    text = item.artist,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(modifier = Modifier.width(8.dp))
-            if (isActive) {
-                VaultStatusBadge(
-                    label = stringResource(Res.string.player_badge_playing),
-                    tone = VaultBadgeTone.VAULTED,
-                    modifier = Modifier.testTag("queue_item_playing_badge"),
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-            }
+            Spacer(Modifier.width(8.dp))
             Text(
-                text = formatDuration(item.durationSec),
-                style = MaterialTheme.typography.labelMedium,
-                color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                text = durationLabel,
+                style = vaultMetricNumberStyle(sizeSp = 11f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        IconButton(
+            onClick = onRemove,
+            interactionSource = removeInteraction,
+            modifier =
+                Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .vaultTactilePress(removeInteraction, reduceMotion = chrome.reduceMotion)
+                    .testTag("queue_item_remove_$index"),
+        ) {
+            VaultIcon(
+                glyph = VaultIconGlyph.CLOSE,
+                contentDescription = removeCd,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                size = 16.dp,
             )
         }
     }
