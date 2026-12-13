@@ -1,8 +1,10 @@
 package dev.yesandbox.ytmvault.player
 
+import android.content.ComponentName
 import android.content.Context
 import android.net.Uri
 import androidx.annotation.OptIn
+import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
@@ -11,6 +13,10 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -20,13 +26,17 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 private const val PROGRESS_POLL_MS = 500L
 
 /**
- * Android [AudioPlayer] powered by Media3 [ExoPlayer].
+ * Android [AudioPlayer] powered by Media3 [MediaController] connected to [VaultMediaSessionService],
+ * with a safe local [ExoPlayer] fallback if service binding is unavailable.
  */
 @OptIn(UnstableApi::class)
 class AndroidMedia3AudioPlayer(
@@ -37,48 +47,73 @@ class AndroidMedia3AudioPlayer(
     private val _state = MutableStateFlow(AudioBackendState())
     override val state: StateFlow<AudioBackendState> = _state.asStateFlow()
 
-    private var exoPlayer: ExoPlayer? = null
+    private var activePlayer: Player? = null
+    private var controllerFuture: ListenableFuture<MediaController>? = null
     private var progressJob: Job? = null
 
-    private fun getOrCreatePlayer(): ExoPlayer {
-        val existing = exoPlayer
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun getOrCreatePlayer(): Player {
+        val existing = activePlayer
         if (existing != null) return existing
-        val builder = ExoPlayer.Builder(context.applicationContext)
-        if (cacheDataSourceFactory != null) {
-            builder.setMediaSourceFactory(DefaultMediaSourceFactory(cacheDataSourceFactory))
-        }
-        return builder.build().apply {
-            addListener(
-                object : Player.Listener {
-                    override fun onPlaybackStateChanged(playbackState: Int) {
-                        syncFromPlayer(this@apply)
-                    }
 
-                    override fun onIsPlayingChanged(isPlaying: Boolean) {
-                        syncFromPlayer(this@apply)
-                        if (isPlaying) startProgressPolling() else stopProgressPolling()
-                    }
+        val appContext = context.applicationContext
+        val connectedController =
+            try {
+                val sessionToken =
+                    SessionToken(
+                        appContext,
+                        ComponentName(appContext, VaultMediaSessionService::class.java),
+                    )
+                val future = MediaController.Builder(appContext, sessionToken).buildAsync()
+                controllerFuture = future
+                awaitController(appContext, future)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                controllerFuture?.let { MediaController.releaseFuture(it) }
+                controllerFuture = null
+                null
+            }
 
-                    override fun onPlayerError(error: PlaybackException) {
-                        stopProgressPolling()
-                        _state.update {
-                            it.copy(
-                                status = PlaybackStatus.ERROR,
-                                errorMessage = error.localizedMessage ?: "ExoPlayer error (${error.errorCodeName})",
-                            )
-                        }
-                    }
-                },
-            )
-            exoPlayer = this
-        }
+        val player: Player = connectedController ?: createFallbackExoPlayer(appContext, cacheDataSourceFactory)
+        attachListener(player)
+        activePlayer = player
+        return player
     }
 
+    private fun attachListener(player: Player) {
+        player.addListener(
+            object : Player.Listener {
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    _state.value = player.toAudioBackendState()
+                }
+
+                override fun onIsPlayingChanged(isPlaying: Boolean) {
+                    _state.value = player.toAudioBackendState()
+                    if (isPlaying) startProgressPolling() else stopProgressPolling()
+                }
+
+                override fun onPlayerError(error: PlaybackException) {
+                    stopProgressPolling()
+                    _state.update {
+                        it.copy(
+                            status = PlaybackStatus.ERROR,
+                            errorMessage = error.localizedMessage ?: "ExoPlayer error (${error.errorCodeName})",
+                        )
+                    }
+                }
+            },
+        )
+    }
+
+    @Suppress("LongParameterList")
     override suspend fun playSource(
         source: String,
         title: String,
         artist: String,
         cacheKey: String?,
+        album: String?,
+        artworkUri: String?,
     ) {
         withContext(Dispatchers.Main.immediate) {
             val player = getOrCreatePlayer()
@@ -89,17 +124,28 @@ class AndroidMedia3AudioPlayer(
                 } else {
                     Uri.fromFile(File(source))
                 }
-            val metadata =
+            val metadataBuilder =
                 MediaMetadata
                     .Builder()
                     .setTitle(title)
                     .setArtist(artist)
-                    .build()
+            if (!album.isNullOrBlank()) {
+                metadataBuilder.setAlbumTitle(album)
+            }
+            if (!artworkUri.isNullOrBlank()) {
+                val resolvedArtwork =
+                    if (artworkUri.startsWith("http://") || artworkUri.startsWith("https://")) {
+                        Uri.parse(artworkUri)
+                    } else {
+                        Uri.fromFile(File(artworkUri))
+                    }
+                metadataBuilder.setArtworkUri(resolvedArtwork)
+            }
             val mediaItemBuilder =
                 MediaItem
                     .Builder()
                     .setUri(uri)
-                    .setMediaMetadata(metadata)
+                    .setMediaMetadata(metadataBuilder.build())
             if (isRemote && !cacheKey.isNullOrBlank()) {
                 mediaItemBuilder.setCustomCacheKey(cacheKey)
             }
@@ -108,36 +154,36 @@ class AndroidMedia3AudioPlayer(
             player.setMediaItem(mediaItem)
             player.prepare()
             player.playWhenReady = true
-            syncFromPlayer(player)
+            _state.value = player.toAudioBackendState()
         }
     }
 
     override suspend fun pause() {
         withContext(Dispatchers.Main.immediate) {
-            exoPlayer?.pause()
-            exoPlayer?.let(::syncFromPlayer)
+            activePlayer?.pause()
+            activePlayer?.let { _state.value = it.toAudioBackendState() }
         }
     }
 
     override suspend fun resume() {
         withContext(Dispatchers.Main.immediate) {
-            exoPlayer?.play()
-            exoPlayer?.let(::syncFromPlayer)
+            activePlayer?.play()
+            activePlayer?.let { _state.value = it.toAudioBackendState() }
         }
     }
 
     override suspend fun seekTo(positionMs: Long) {
         withContext(Dispatchers.Main.immediate) {
-            val player = exoPlayer ?: return@withContext
+            val player = activePlayer ?: return@withContext
             player.seekTo(positionMs.coerceAtLeast(0L))
-            syncFromPlayer(player)
+            _state.value = player.toAudioBackendState()
         }
     }
 
     override suspend fun stop() {
         withContext(Dispatchers.Main.immediate) {
             stopProgressPolling()
-            exoPlayer?.stop()
+            activePlayer?.stop()
             _state.update {
                 it.copy(
                     status = PlaybackStatus.IDLE,
@@ -150,8 +196,10 @@ class AndroidMedia3AudioPlayer(
 
     override fun release() {
         stopProgressPolling()
-        exoPlayer?.release()
-        exoPlayer = null
+        controllerFuture?.let { MediaController.releaseFuture(it) }
+        controllerFuture = null
+        activePlayer?.release()
+        activePlayer = null
     }
 
     private fun startProgressPolling() {
@@ -160,11 +208,11 @@ class AndroidMedia3AudioPlayer(
             scope.launch(Dispatchers.Main.immediate) {
                 var keepPolling = true
                 while (keepPolling) {
-                    val player = exoPlayer
+                    val player = activePlayer
                     if (player == null) {
                         keepPolling = false
                     } else {
-                        syncFromPlayer(player)
+                        _state.value = player.toAudioBackendState()
                         keepPolling = player.isPlaying
                     }
                     if (keepPolling) delay(PROGRESS_POLL_MS)
@@ -176,27 +224,62 @@ class AndroidMedia3AudioPlayer(
         progressJob?.cancel()
         progressJob = null
     }
+}
 
-    private fun syncFromPlayer(player: ExoPlayer) {
-        val mappedStatus =
-            when {
-                player.playerError != null -> PlaybackStatus.ERROR
-                player.playbackState == Player.STATE_ENDED -> PlaybackStatus.ENDED
-                player.playbackState == Player.STATE_BUFFERING -> PlaybackStatus.BUFFERING
-                player.isPlaying -> PlaybackStatus.PLAYING
-                player.playbackState == Player.STATE_READY && !player.playWhenReady -> PlaybackStatus.PAUSED
-                else -> PlaybackStatus.IDLE
-            }
-        val duration = player.duration.takeIf { it > 0L } ?: 0L
-        val position = player.currentPosition.coerceAtLeast(0L)
-        _state.update {
-            it.copy(
-                status = mappedStatus,
-                positionMs = position,
-                durationMs = duration,
-                errorMessage = player.playerError?.localizedMessage,
-                isBackendAvailable = true,
-            )
+private fun Player.toAudioBackendState(): AudioBackendState {
+    val mappedStatus =
+        when {
+            playerError != null -> PlaybackStatus.ERROR
+            playbackState == Player.STATE_ENDED -> PlaybackStatus.ENDED
+            playbackState == Player.STATE_BUFFERING -> PlaybackStatus.BUFFERING
+            isPlaying -> PlaybackStatus.PLAYING
+            playbackState == Player.STATE_READY && !playWhenReady -> PlaybackStatus.PAUSED
+            else -> PlaybackStatus.IDLE
+        }
+    return AudioBackendState(
+        status = mappedStatus,
+        positionMs = currentPosition.coerceAtLeast(0L),
+        durationMs = duration.takeIf { it > 0L } ?: 0L,
+        errorMessage = playerError?.localizedMessage,
+        isBackendAvailable = true,
+    )
+}
+
+@OptIn(UnstableApi::class)
+private fun createFallbackExoPlayer(
+    appContext: Context,
+    cacheDataSourceFactory: CacheDataSource.Factory?,
+): ExoPlayer {
+    val builder = ExoPlayer.Builder(appContext)
+    if (cacheDataSourceFactory != null) {
+        builder.setMediaSourceFactory(DefaultMediaSourceFactory(cacheDataSourceFactory))
+    }
+    return builder.build()
+}
+
+private suspend fun awaitController(
+    appContext: Context,
+    future: ListenableFuture<MediaController>,
+): MediaController =
+    suspendCancellableCoroutine { continuation ->
+        future.addListener(
+            {
+                runCatching { future.get() }
+                    .onSuccess { controller ->
+                        if (continuation.isActive) {
+                            continuation.resume(controller)
+                        } else {
+                            controller.release()
+                        }
+                    }.onFailure { error ->
+                        if (continuation.isActive) {
+                            continuation.resumeWithException(error)
+                        }
+                    }
+            },
+            ContextCompat.getMainExecutor(appContext),
+        )
+        continuation.invokeOnCancellation {
+            MediaController.releaseFuture(future)
         }
     }
-}

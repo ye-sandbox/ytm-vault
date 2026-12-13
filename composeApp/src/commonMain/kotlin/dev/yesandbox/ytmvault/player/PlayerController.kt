@@ -314,7 +314,14 @@ class PlayerController(
         source: String,
         cacheKey: String?,
     ) {
-        audioPlayer.playSource(source, item.title, item.artist, cacheKey)
+        audioPlayer.playSource(
+            source = source,
+            title = item.title,
+            artist = item.artist,
+            cacheKey = cacheKey,
+            album = item.album,
+            artworkUri = item.localCoverPath ?: item.thumbnailUrl,
+        )
         scrobbleClient?.updateNowPlaying(
             trackTitle = item.title,
             artistName = item.artist,

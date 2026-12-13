@@ -44,11 +44,14 @@ class DesktopMpvAudioPlayer(
     private var pollJob: Job? = null
     private var hasActiveMedia: Boolean = false
 
+    @Suppress("LongParameterList")
     override suspend fun playSource(
         source: String,
         title: String,
         artist: String,
         cacheKey: String?,
+        album: String?,
+        artworkUri: String?,
     ) {
         withContext(Dispatchers.IO) {
             if (!ensureMpvStarted()) return@withContext

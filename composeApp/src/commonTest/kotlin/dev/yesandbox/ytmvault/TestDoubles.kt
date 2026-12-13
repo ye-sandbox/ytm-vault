@@ -43,11 +43,14 @@ internal class FakeAudioPlayer : AudioPlayer {
 
     val playedSources = mutableListOf<String>()
 
+    @Suppress("LongParameterList")
     override suspend fun playSource(
         source: String,
         title: String,
         artist: String,
         cacheKey: String?,
+        album: String?,
+        artworkUri: String?,
     ) {
         playedSources += source
         _state.value =

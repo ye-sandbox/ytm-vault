@@ -96,11 +96,14 @@ data class AudioBackendState(
 interface AudioPlayer {
     val state: StateFlow<AudioBackendState>
 
+    @Suppress("LongParameterList")
     suspend fun playSource(
         source: String,
         title: String,
         artist: String,
         cacheKey: String? = null,
+        album: String? = null,
+        artworkUri: String? = null,
     )
 
     suspend fun pause()
