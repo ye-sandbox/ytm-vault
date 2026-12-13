@@ -2,6 +2,10 @@ package dev.yesandbox.ytmvault.downloader
 
 import dev.yesandbox.ytmvault.autoheal.AutoHealMatcher
 import dev.yesandbox.ytmvault.autoheal.AutoHealResult
+import dev.yesandbox.ytmvault.diagnostics.DiagnosticEventInput
+import dev.yesandbox.ytmvault.diagnostics.DiagnosticLogger
+import dev.yesandbox.ytmvault.diagnostics.DiagnosticStage
+import dev.yesandbox.ytmvault.diagnostics.NoOpDiagnosticLogger
 import dev.yesandbox.ytmvault.domain.AudioStream
 import dev.yesandbox.ytmvault.domain.DownloadJob
 import dev.yesandbox.ytmvault.domain.DownloadStatus
@@ -86,6 +90,7 @@ class LazyDownloadQueue(
     private val randomLong: (Long, Long) -> Long = { minVal, maxInclusive ->
         if (maxInclusive <= minVal) minVal else Random.nextLong(minVal, maxInclusive + 1)
     },
+    private val diagnosticLogger: DiagnosticLogger = NoOpDiagnosticLogger,
 ) {
     private val executionMutex = Mutex()
 
@@ -190,20 +195,46 @@ class LazyDownloadQueue(
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (error: HttpDownloadException) {
+            recordDownloadError(job, error, mapOf("httpStatus" to error.statusCode.toString()))
             handleJobFailure(
                 job = job,
                 errorMessage = error.message,
                 retryAfterMs = error.retryAfterMs,
             )
         } catch (error: NonRetryableDownloadException) {
+            recordDownloadError(job, error, mapOf("retryable" to "false"))
             markNonRetryableFailure(job, error.message)
         } catch (error: Exception) {
+            recordDownloadError(job, error)
             handleJobFailure(
                 job = job,
                 errorMessage = error.message ?: error::class.simpleName.orEmpty(),
                 retryAfterMs = null,
             )
         }
+
+    private fun recordDownloadError(
+        job: DownloadJob,
+        error: Exception,
+        extraMeta: Map<String, String> = emptyMap(),
+    ) {
+        diagnosticLogger.recordError(
+            DiagnosticEventInput(
+                stage = DiagnosticStage.DOWNLOAD,
+                sourceUrl = "https://music.youtube.com/watch?v=${job.videoId}",
+                errorType = error::class.simpleName,
+                message = error.message,
+                cause = error,
+                meta =
+                    buildMap {
+                        put("jobId", job.id)
+                        put("videoId", job.videoId)
+                        put("attempt", (job.attempts + 1).toString())
+                        putAll(extraMeta)
+                    },
+            ),
+        )
+    }
 
     private suspend fun markJobCompletedFromExisting(
         job: DownloadJob,

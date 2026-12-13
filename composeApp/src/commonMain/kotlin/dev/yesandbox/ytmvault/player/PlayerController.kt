@@ -1,6 +1,10 @@
 package dev.yesandbox.ytmvault.player
 
 import androidx.compose.runtime.Immutable
+import dev.yesandbox.ytmvault.diagnostics.DiagnosticEventInput
+import dev.yesandbox.ytmvault.diagnostics.DiagnosticLogger
+import dev.yesandbox.ytmvault.diagnostics.DiagnosticStage
+import dev.yesandbox.ytmvault.diagnostics.NoOpDiagnosticLogger
 import dev.yesandbox.ytmvault.domain.ListeningEvent
 import dev.yesandbox.ytmvault.domain.ListeningEventSource
 import dev.yesandbox.ytmvault.domain.YouTubeMediaProvider
@@ -67,6 +71,7 @@ class PlayerController(
     },
     private val idGenerator: () -> String = { VaultIds.newUuidV7(nowProvider()) },
     private val scrobbleClient: LastFmScrobbleClient? = null,
+    private val diagnosticLogger: DiagnosticLogger = NoOpDiagnosticLogger,
 ) {
     private val _state = MutableStateFlow(PlayerUiState())
     val state: StateFlow<PlayerUiState> = _state.asStateFlow()
@@ -194,13 +199,7 @@ class PlayerController(
                 val localPath = item.localAudioPath
                 if (!localPath.isNullOrBlank()) {
                     currentSourceType = ListeningEventSource.LOCAL_VAULT
-                    audioPlayer.playSource(localPath, item.title, item.artist)
-                    scrobbleClient?.updateNowPlaying(
-                        trackTitle = item.title,
-                        artistName = item.artist,
-                        albumTitle = item.album,
-                        durationSec = item.durationSec.takeIf { it > 0 },
-                    )
+                    playSourceAndUpdateNowPlaying(item, localPath)
                 } else {
                     currentSourceType = ListeningEventSource.STREAM
                     val stream =
@@ -209,30 +208,23 @@ class PlayerController(
                             allowAuthenticatedSession = true,
                         )
                     if (stream == null) {
-                        _state.update {
-                            it.copy(
-                                status = PlaybackStatus.ERROR,
-                                errorMessage = "Unable to resolve audio stream for ${item.title}.",
-                            )
-                        }
+                        val message = "Unable to resolve audio stream for ${item.title}."
+                        recordPlaybackError(item.videoId, "StreamResolutionNull", message)
+                        _state.update { it.copy(status = PlaybackStatus.ERROR, errorMessage = message) }
                     } else {
-                        audioPlayer.playSource(stream.streamUrl, item.title, item.artist)
-                        scrobbleClient?.updateNowPlaying(
-                            trackTitle = item.title,
-                            artistName = item.artist,
-                            albumTitle = item.album,
-                            durationSec = item.durationSec.takeIf { it > 0 },
-                        )
+                        playSourceAndUpdateNowPlaying(item, stream.streamUrl)
                     }
                 }
             }.onFailure { error ->
                 if (error is CancellationException) throw error
-                _state.update {
-                    it.copy(
-                        status = PlaybackStatus.ERROR,
-                        errorMessage = error.message ?: "Playback failed.",
-                    )
-                }
+                val message = error.message ?: "Playback failed."
+                recordPlaybackError(
+                    videoId = item.videoId,
+                    errorType = error::class.simpleName,
+                    message = message,
+                    cause = error,
+                )
+                _state.update { it.copy(status = PlaybackStatus.ERROR, errorMessage = message) }
             }
         }
     }
@@ -257,6 +249,8 @@ class PlayerController(
             )
         }
 
+        maybeRecordBackendError(snapshot, backend, activeItem)
+
         if (activeItem != null && backend.status == PlaybackStatus.PLAYING) {
             maybeRecordListeningEvent(
                 index = snapshot.currentIndex,
@@ -277,6 +271,55 @@ class PlayerController(
                 }
             }
         }
+    }
+
+    private suspend fun playSourceAndUpdateNowPlaying(
+        item: PlayerQueueItem,
+        source: String,
+    ) {
+        audioPlayer.playSource(source, item.title, item.artist)
+        scrobbleClient?.updateNowPlaying(
+            trackTitle = item.title,
+            artistName = item.artist,
+            albumTitle = item.album,
+            durationSec = item.durationSec.takeIf { it > 0 },
+        )
+    }
+
+    private fun recordPlaybackError(
+        videoId: String,
+        errorType: String?,
+        message: String,
+        cause: Throwable? = null,
+    ) {
+        diagnosticLogger.recordError(
+            DiagnosticEventInput(
+                stage = DiagnosticStage.PLAYER,
+                sourceUrl = "https://music.youtube.com/watch?v=$videoId",
+                errorType = errorType,
+                message = message,
+                cause = cause,
+                meta = mapOf("videoId" to videoId),
+            ),
+        )
+    }
+
+    private fun maybeRecordBackendError(
+        snapshot: PlayerUiState,
+        backend: AudioBackendState,
+        activeItem: PlayerQueueItem?,
+    ) {
+        val message = backend.errorMessage?.takeIf { it.isNotBlank() } ?: return
+        if (backend.status != PlaybackStatus.ERROR || snapshot.status == PlaybackStatus.ERROR) return
+        diagnosticLogger.recordError(
+            DiagnosticEventInput(
+                stage = DiagnosticStage.PLAYER,
+                sourceUrl = activeItem?.let { "https://music.youtube.com/watch?v=${it.videoId}" },
+                errorType = "AudioBackendError",
+                message = message,
+                meta = activeItem?.let { mapOf("videoId" to it.videoId) } ?: emptyMap(),
+            ),
+        )
     }
 
     private fun maybeRecordListeningEvent(

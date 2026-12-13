@@ -235,4 +235,11 @@
     <string name="settings_maintenance_body">Batch-match tombstoned tracks by title, artist, and duration (±5s) while preserving local archive history.</string>
     <string name="settings_maintenance_run_heal">Run Auto-Heal All</string>
     <string name="settings_maintenance_healing">Running Auto-Heal…</string>
+    <string name="settings_diagnostics_title">Local Error Diagnostics</string>
+    <string name="settings_diagnostics_count">Recorded error entries: %1$d</string>
+    <string name="settings_diagnostics_body">Errors are recorded locally in a bounded JSONL ring buffer (100 entries / 256 KiB / 7 days) with tokens, cookies, and stream URLs redacted.</string>
+    <string name="settings_diagnostics_copy">Copy Logs</string>
+    <string name="settings_diagnostics_copied">Diagnostic bundle copied to clipboard.</string>
+    <string name="settings_diagnostics_export">Export .jsonl</string>
+    <string name="settings_diagnostics_clear">Clear</string>
 </resources>

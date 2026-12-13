@@ -115,4 +115,7 @@ data class SettingsScreenActions(
     val onExportPlaylist: (String, VaultExportFormat, String) -> Unit = { _, _, _ -> },
     val onImportPlaylist: (VaultExportFormat, String) -> Unit = { _, _ -> },
     val onHealAllUnavailable: () -> Unit = {},
+    val onBuildDiagnosticsPayload: () -> String = { "" },
+    val onExportDiagnosticsJsonl: () -> Unit = {},
+    val onClearDiagnostics: () -> Unit = {},
 )

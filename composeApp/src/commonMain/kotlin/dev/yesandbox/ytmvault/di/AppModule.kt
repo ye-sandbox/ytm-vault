@@ -1,5 +1,7 @@
 package dev.yesandbox.ytmvault.di
 
+import dev.yesandbox.ytmvault.diagnostics.DiagnosticLogger
+import dev.yesandbox.ytmvault.diagnostics.NoOpDiagnosticLogger
 import dev.yesandbox.ytmvault.player.PlayerController
 import dev.yesandbox.ytmvault.ui.VaultViewModel
 import kotlinx.coroutines.CoroutineScope
@@ -21,6 +23,7 @@ val appModule: Module =
                 repository = get(),
                 scope = get(),
                 scrobbleClient = get(),
+                diagnosticLogger = getOrNull<DiagnosticLogger>() ?: NoOpDiagnosticLogger,
             )
         }
         single {
@@ -40,6 +43,8 @@ val appModule: Module =
                 lastFmScrobbleClient = get(),
                 vaultExportImport = get(),
                 autoHealMatcher = get(),
+                diagnosticLogger = getOrNull<DiagnosticLogger>() ?: NoOpDiagnosticLogger,
+                diagnosticEnvironment = getOrNull(),
             )
         }
     }

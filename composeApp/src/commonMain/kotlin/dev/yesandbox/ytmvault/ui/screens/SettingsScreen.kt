@@ -102,6 +102,15 @@ fun SettingsScreen(
             onOpenImportSheet = { portabilityMode = PortabilitySheetMode.IMPORT },
         )
     }
+    val diagnosticsCard: @Composable () -> Unit = {
+        DiagnosticsSettingsCard(
+            entryCount = uiState.diagnosticEntryCount,
+            statusMessage = uiState.diagnosticsStatusMessage,
+            onBuildClipboardPayload = actions.onBuildDiagnosticsPayload,
+            onExportJsonl = actions.onExportDiagnosticsJsonl,
+            onClear = actions.onClearDiagnostics,
+        )
+    }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val isExpanded = isExpandedLayout || maxWidth >= SettingsExpandedThreshold
@@ -123,6 +132,7 @@ fun SettingsScreen(
                             Column(Modifier.weight(1f), Arrangement.spacedBy(12.dp)) {
                                 appearanceCard()
                                 maintenanceCard()
+                                diagnosticsCard()
                             }
                             Column(Modifier.weight(1f), Arrangement.spacedBy(12.dp)) {
                                 ytCard()
@@ -144,6 +154,7 @@ fun SettingsScreen(
                 item(key = "lastfm_account_card", contentType = "lastfm_account") { lastFmCard() }
                 item(key = "portability_card", contentType = "portability") { portabilityCard() }
                 item(key = "maintenance_card", contentType = "maintenance") { maintenanceCard() }
+                item(key = "diagnostics_card", contentType = "diagnostics") { diagnosticsCard() }
             }
         }
 

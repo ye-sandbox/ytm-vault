@@ -5,6 +5,9 @@ import dev.yesandbox.ytmvault.auth.PlatformAuthSessionStore
 import dev.yesandbox.ytmvault.db.VaultDatabaseDriverFactory
 import dev.yesandbox.ytmvault.db.VaultDatabaseSession
 import dev.yesandbox.ytmvault.db.openVaultDatabaseSession
+import dev.yesandbox.ytmvault.diagnostics.DiagnosticEnvironment
+import dev.yesandbox.ytmvault.diagnostics.DiagnosticLogger
+import dev.yesandbox.ytmvault.diagnostics.FileDiagnosticLogger
 import dev.yesandbox.ytmvault.media.StreamFallbackResolver
 import dev.yesandbox.ytmvault.media.YtDlpFallbackResolver
 import dev.yesandbox.ytmvault.player.AudioPlayer
@@ -33,4 +36,6 @@ fun desktopPlatformModule(): Module =
         }
         single<StreamFallbackResolver> { YtDlpFallbackResolver(json = vaultJson) }
         single<AudioPlayer> { DesktopMpvAudioPlayer(scope = get()) }
+        single<DiagnosticEnvironment> { FileDiagnosticLogger.currentEnvironment() }
+        single<DiagnosticLogger> { FileDiagnosticLogger() }
     }

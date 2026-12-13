@@ -5,6 +5,13 @@ import dev.yesandbox.ytmvault.analytics.LocalAnalyticsEngine
 import dev.yesandbox.ytmvault.auth.AuthSessionVault
 import dev.yesandbox.ytmvault.auth.YouTubeLoginResult
 import dev.yesandbox.ytmvault.autoheal.AutoHealMatcher
+import dev.yesandbox.ytmvault.diagnostics.DiagnosticEnvironment
+import dev.yesandbox.ytmvault.diagnostics.DiagnosticEventInput
+import dev.yesandbox.ytmvault.diagnostics.DiagnosticLogger
+import dev.yesandbox.ytmvault.diagnostics.DiagnosticStage
+import dev.yesandbox.ytmvault.diagnostics.NoOpDiagnosticLogger
+import dev.yesandbox.ytmvault.diagnostics.buildDiagnosticsClipboardPayload
+import dev.yesandbox.ytmvault.diagnostics.diagnosticsExportFilename
 import dev.yesandbox.ytmvault.domain.AlbumPlayStat
 import dev.yesandbox.ytmvault.domain.AnalyticsPeriod
 import dev.yesandbox.ytmvault.domain.ArtistPlayStat
@@ -135,6 +142,8 @@ data class VaultUiState(
     val recentPlays: ImmutableList<ListeningEvent> = persistentListOf(),
     val listeningStreaks: ListeningStreaks = ListeningStreaks(0, 0, 0),
     val listeningClock: ListeningClock = ListeningClock(persistentListOf(), persistentListOf(), null, null),
+    val diagnosticEntryCount: Int = 0,
+    val diagnosticsStatusMessage: String? = null,
 )
 
 /**
@@ -162,6 +171,8 @@ class VaultViewModel(
     private val lastFmScrobbleClient: LastFmScrobbleClient? = null,
     private val vaultExportImport: VaultExportImport? = null,
     private val autoHealMatcher: AutoHealMatcher? = null,
+    private val diagnosticLogger: DiagnosticLogger = NoOpDiagnosticLogger,
+    private val diagnosticEnvironment: DiagnosticEnvironment? = null,
 ) {
     private val _uiState = MutableStateFlow(VaultUiState())
     val uiState: StateFlow<VaultUiState> = _uiState.asStateFlow()
@@ -183,6 +194,7 @@ class VaultViewModel(
                 refreshQueue()
             },
             onRefreshInsights = ::refreshInsights,
+            diagnosticLogger = diagnosticLogger,
         )
 
     init {
@@ -209,6 +221,7 @@ class VaultViewModel(
         refreshQueue()
         refreshInsights()
         refreshAccountStatus()
+        refreshDiagnosticsCount()
     }
 
     fun refreshVault() {
@@ -291,6 +304,12 @@ class VaultViewModel(
                     refreshQueue()
                 }.onFailure { error ->
                     if (error is CancellationException) throw error
+                    recordDiagnosticError(
+                        stage = DiagnosticStage.SYNC,
+                        sourceUrl = "https://music.youtube.com/playlist?list=$normalized",
+                        error = error,
+                        meta = mapOf("browseId" to normalized),
+                    )
                     _uiState.update {
                         it.copy(
                             isSyncingPlaylist = false,
@@ -360,6 +379,11 @@ class VaultViewModel(
                     }
                 }.onFailure { error ->
                     if (error is CancellationException) throw error
+                    recordDiagnosticError(
+                        stage = DiagnosticStage.EXTRACTOR,
+                        error = error,
+                        meta = mapOf("op" to "searchExplore"),
+                    )
                     _uiState.update {
                         it.copy(
                             isSearchingExplore = false,
@@ -485,6 +509,12 @@ class VaultViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                recordDiagnosticError(
+                    stage = DiagnosticStage.PEERSYNC,
+                    sourceUrl = _uiState.value.peerConnectInput,
+                    error = e,
+                    meta = mapOf("op" to "syncFromPeer"),
+                )
                 _uiState.update {
                     it.copy(
                         isPeerSyncing = false,
@@ -608,6 +638,65 @@ class VaultViewModel(
             }
             refreshVault()
         }
+    }
+
+    fun refreshDiagnosticsCount() {
+        _uiState.update { it.copy(diagnosticEntryCount = diagnosticLogger.entryCount()) }
+    }
+
+    fun buildDiagnosticsClipboardText(): String {
+        val recent = diagnosticLogger.readRecentLines()
+        return buildDiagnosticsClipboardPayload(
+            environment = diagnosticEnvironment,
+            recentJsonlLines = recent,
+        )
+    }
+
+    fun exportDiagnosticsJsonl() {
+        val fileName = diagnosticsExportFilename()
+        diagnosticLogger
+            .exportJsonl(fileName)
+            .onSuccess { path ->
+                _uiState.update {
+                    it.copy(
+                        diagnosticEntryCount = diagnosticLogger.entryCount(),
+                        diagnosticsStatusMessage = "Exported diagnostics to $path",
+                    )
+                }
+            }.onFailure { error ->
+                _uiState.update {
+                    it.copy(diagnosticsStatusMessage = error.message ?: "Diagnostics export failed.")
+                }
+            }
+    }
+
+    fun clearDiagnostics() {
+        diagnosticLogger.clear()
+        _uiState.update {
+            it.copy(
+                diagnosticEntryCount = 0,
+                diagnosticsStatusMessage = "Local diagnostic logs cleared.",
+            )
+        }
+    }
+
+    private fun recordDiagnosticError(
+        stage: DiagnosticStage,
+        sourceUrl: String? = null,
+        error: Throwable,
+        meta: Map<String, String> = emptyMap(),
+    ) {
+        diagnosticLogger.recordError(
+            DiagnosticEventInput(
+                stage = stage,
+                sourceUrl = sourceUrl,
+                errorType = error::class.simpleName,
+                message = error.message,
+                cause = error,
+                meta = meta,
+            ),
+        )
+        _uiState.update { it.copy(diagnosticEntryCount = diagnosticLogger.entryCount()) }
     }
 
     private fun InsightsPeriod.toAnalyticsPeriod(): AnalyticsPeriod =

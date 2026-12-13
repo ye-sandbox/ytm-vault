@@ -25,6 +25,7 @@
 | [05.1] | Wi-Fi P2P Vault Sync | `8a536d3` | 2026-12-10 |
 | [06.1] | Last.fm Scrobbler, History Importer & Local Analytics Engine | `46ea755` | 2026-12-10 |
 | [07.1] | Backend & ViewModel Readiness for New UI | `HEAD` | 2026-12-10 |
+| [08.1] | Local Diagnostics JSONL Ring Buffer, Error Capture & Settings Export | `HEAD` | 2026-12-13 |
 
 ---
 

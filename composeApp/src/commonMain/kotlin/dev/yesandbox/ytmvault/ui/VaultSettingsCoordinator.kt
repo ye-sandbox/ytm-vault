@@ -4,6 +4,10 @@ import dev.yesandbox.ytmvault.auth.AuthSessionVault
 import dev.yesandbox.ytmvault.auth.YouTubeLoginResult
 import dev.yesandbox.ytmvault.autoheal.AutoHealMatcher
 import dev.yesandbox.ytmvault.autoheal.AutoHealResult
+import dev.yesandbox.ytmvault.diagnostics.DiagnosticEventInput
+import dev.yesandbox.ytmvault.diagnostics.DiagnosticLogger
+import dev.yesandbox.ytmvault.diagnostics.DiagnosticStage
+import dev.yesandbox.ytmvault.diagnostics.NoOpDiagnosticLogger
 import dev.yesandbox.ytmvault.downloader.LazyDownloadQueue
 import dev.yesandbox.ytmvault.portability.VaultExportImport
 import dev.yesandbox.ytmvault.repository.VaultRepository
@@ -32,6 +36,7 @@ internal class VaultSettingsCoordinator(
     private val autoHealMatcher: AutoHealMatcher?,
     private val onRefreshVaultAndQueue: () -> Unit,
     private val onRefreshInsights: () -> Unit,
+    private val diagnosticLogger: DiagnosticLogger = NoOpDiagnosticLogger,
 ) {
     suspend fun refreshAccountStatus() {
         val ytSession = authSessionVault?.currentSession()
@@ -55,6 +60,7 @@ internal class VaultSettingsCoordinator(
             }
             YouTubeLoginResult.Cancelled -> Unit
             is YouTubeLoginResult.Error -> {
+                recordError(DiagnosticStage.EXTRACTOR, result.message, null, mapOf("op" to "youtubeLogin"))
                 uiState.update { it.copy(vaultStatusMessage = "YouTube Music login failed: ${result.message}") }
             }
         }
@@ -89,6 +95,7 @@ internal class VaultSettingsCoordinator(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            recordError(DiagnosticStage.SCROBBLER, e.message, e, mapOf("op" to "beginLastFmAuth"))
             uiState.update {
                 it.copy(isLastFmBusy = false, lastFmStatusMessage = e.message ?: "Last.fm auth failed.")
             }
@@ -121,6 +128,7 @@ internal class VaultSettingsCoordinator(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            recordError(DiagnosticStage.SCROBBLER, e.message, e, mapOf("op" to "completeLastFmAuth"))
             uiState.update {
                 it.copy(isLastFmBusy = false, lastFmStatusMessage = e.message ?: "Last.fm session failed.")
             }
@@ -156,6 +164,7 @@ internal class VaultSettingsCoordinator(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            recordError(DiagnosticStage.SCROBBLER, e.message, e, mapOf("op" to "flushScrobbles"))
             uiState.update {
                 it.copy(isLastFmBusy = false, lastFmStatusMessage = e.message ?: "Scrobble flush failed.")
             }
@@ -196,6 +205,7 @@ internal class VaultSettingsCoordinator(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            recordError(DiagnosticStage.SCROBBLER, e.message, e, mapOf("op" to "importLastFmHistory"))
             uiState.update {
                 it.copy(
                     isLastFmBusy = false,
@@ -228,6 +238,12 @@ internal class VaultSettingsCoordinator(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            recordError(
+                DiagnosticStage.PORTABILITY,
+                e.message,
+                e,
+                mapOf("op" to "export", "format" to format.name),
+            )
             uiState.update {
                 it.copy(isPortabilityBusy = false, portabilityStatusMessage = e.message ?: "Export failed.")
             }
@@ -263,6 +279,12 @@ internal class VaultSettingsCoordinator(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            recordError(
+                DiagnosticStage.PORTABILITY,
+                e.message,
+                e,
+                mapOf("op" to "import", "format" to format.name),
+            )
             uiState.update {
                 it.copy(isPortabilityBusy = false, portabilityStatusMessage = e.message ?: "Import failed.")
             }
@@ -287,6 +309,7 @@ internal class VaultSettingsCoordinator(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            recordError(DiagnosticStage.AUTOHEAL, e.message, e, mapOf("op" to "healTrack", "videoId" to videoId))
             uiState.update {
                 it.copy(isHealingTracks = false, vaultStatusMessage = e.message ?: "Auto-Heal failed.")
             }
@@ -318,6 +341,7 @@ internal class VaultSettingsCoordinator(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            recordError(DiagnosticStage.AUTOHEAL, e.message, e, mapOf("op" to "healAllUnavailable"))
             uiState.update {
                 it.copy(isHealingTracks = false, vaultStatusMessage = e.message ?: "Batch Auto-Heal failed.")
             }
@@ -344,5 +368,23 @@ internal class VaultSettingsCoordinator(
             )
         }
         onRefreshVaultAndQueue()
+    }
+
+    private fun recordError(
+        stage: DiagnosticStage,
+        message: String?,
+        error: Exception?,
+        meta: Map<String, String>,
+    ) {
+        diagnosticLogger.recordError(
+            DiagnosticEventInput(
+                stage = stage,
+                errorType = error?.let { it::class.simpleName },
+                message = message,
+                cause = error,
+                meta = meta,
+            ),
+        )
+        uiState.update { it.copy(diagnosticEntryCount = diagnosticLogger.entryCount()) }
     }
 }

@@ -141,6 +141,9 @@ private fun buildSettingsActions(viewModel: VaultViewModel): SettingsScreenActio
         onExportPlaylist = viewModel::exportPlaylist,
         onImportPlaylist = viewModel::importPlaylist,
         onHealAllUnavailable = viewModel::healAllUnavailable,
+        onBuildDiagnosticsPayload = viewModel::buildDiagnosticsClipboardText,
+        onExportDiagnosticsJsonl = viewModel::exportDiagnosticsJsonl,
+        onClearDiagnostics = viewModel::clearDiagnostics,
     )
 
 @Suppress("LongMethod")

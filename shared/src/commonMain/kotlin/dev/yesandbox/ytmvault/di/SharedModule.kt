@@ -3,6 +3,8 @@ package dev.yesandbox.ytmvault.di
 import dev.yesandbox.ytmvault.analytics.LocalAnalyticsEngine
 import dev.yesandbox.ytmvault.auth.AuthSessionVault
 import dev.yesandbox.ytmvault.autoheal.AutoHealMatcher
+import dev.yesandbox.ytmvault.diagnostics.DiagnosticLogger
+import dev.yesandbox.ytmvault.diagnostics.NoOpDiagnosticLogger
 import dev.yesandbox.ytmvault.domain.YouTubeMediaProvider
 import dev.yesandbox.ytmvault.downloader.AudioMetadataTagger
 import dev.yesandbox.ytmvault.downloader.LazyDownloadQueue
@@ -83,6 +85,7 @@ val sharedModule: Module =
                 blobStore = get(),
                 autoHealMatcher = get(),
                 tagger = get(),
+                diagnosticLogger = getOrNull<DiagnosticLogger>() ?: NoOpDiagnosticLogger,
             )
         }
         single {

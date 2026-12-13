@@ -7,6 +7,9 @@ import androidx.compose.ui.window.rememberWindowState
 import dev.yesandbox.ytmvault.di.appModule
 import dev.yesandbox.ytmvault.di.desktopPlatformModule
 import dev.yesandbox.ytmvault.di.sharedModule
+import dev.yesandbox.ytmvault.diagnostics.DiagnosticEventInput
+import dev.yesandbox.ytmvault.diagnostics.DiagnosticLogger
+import dev.yesandbox.ytmvault.diagnostics.DiagnosticStage
 import org.koin.core.context.GlobalContext
 import org.koin.core.context.startKoin
 
@@ -22,6 +25,7 @@ fun main() {
                 appModule,
             )
         }
+        installUncaughtCrashLogger()
     }
     application {
         Window(
@@ -31,5 +35,24 @@ fun main() {
         ) {
             YtmVaultApp()
         }
+    }
+}
+
+private fun installUncaughtCrashLogger() {
+    val logger = GlobalContext.getOrNull()?.getOrNull<DiagnosticLogger>() ?: return
+    val previous = Thread.getDefaultUncaughtExceptionHandler()
+    Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+        runCatching {
+            logger.recordError(
+                DiagnosticEventInput(
+                    stage = DiagnosticStage.CRASH,
+                    errorType = throwable::class.simpleName,
+                    message = throwable.message,
+                    cause = throwable,
+                    meta = mapOf("thread" to thread.name),
+                ),
+            )
+        }
+        previous?.uncaughtException(thread, throwable)
     }
 }

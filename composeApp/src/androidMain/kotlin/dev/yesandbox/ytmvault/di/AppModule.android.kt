@@ -6,6 +6,12 @@ import dev.yesandbox.ytmvault.auth.PlatformAuthSessionStore
 import dev.yesandbox.ytmvault.db.VaultDatabaseDriverFactory
 import dev.yesandbox.ytmvault.db.VaultDatabaseSession
 import dev.yesandbox.ytmvault.db.openVaultDatabaseSession
+import dev.yesandbox.ytmvault.diagnostics.DiagnosticEnvironment
+import dev.yesandbox.ytmvault.diagnostics.DiagnosticLogger
+import dev.yesandbox.ytmvault.diagnostics.FileDiagnosticLogger
+import dev.yesandbox.ytmvault.media.NewPipeStreamFallbackResolver
+import dev.yesandbox.ytmvault.media.StreamFallbackResolver
+import dev.yesandbox.ytmvault.media.WebViewStreamFallbackResolver
 import dev.yesandbox.ytmvault.player.AndroidMedia3AudioPlayer
 import dev.yesandbox.ytmvault.player.AudioPlayer
 import dev.yesandbox.ytmvault.portability.PlatformVaultBlobStore
@@ -31,7 +37,30 @@ fun androidPlatformModule(context: Context): Module =
             val vaultRoot = File(get<Context>().filesDir, "vault").apply { mkdirs() }
             PlatformVaultBlobStore(vaultRoot.absolutePath)
         }
+        single<StreamFallbackResolver> {
+            val newPipeResolver = NewPipeStreamFallbackResolver(httpClient = get())
+            val webViewResolver = WebViewStreamFallbackResolver(context = get())
+            StreamFallbackResolver { videoId, allowAuthenticatedSession ->
+                newPipeResolver.resolveAudioStream(
+                    videoId = videoId,
+                    allowAuthenticatedSession = allowAuthenticatedSession,
+                ) ?: if (allowAuthenticatedSession) {
+                    webViewResolver.resolveAudioStream(
+                        videoId = videoId,
+                        allowAuthenticatedSession = true,
+                    )
+                } else {
+                    null
+                }
+            }
+        }
         single<AudioPlayer> {
             AndroidMedia3AudioPlayer(context = get(), scope = get())
+        }
+        single<DiagnosticEnvironment> {
+            FileDiagnosticLogger.currentEnvironment(context = get())
+        }
+        single<DiagnosticLogger> {
+            FileDiagnosticLogger(context = get())
         }
     }
