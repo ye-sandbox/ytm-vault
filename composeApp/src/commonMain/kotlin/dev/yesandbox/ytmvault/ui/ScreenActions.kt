@@ -2,6 +2,7 @@ package dev.yesandbox.ytmvault.ui
 
 import androidx.compose.runtime.Immutable
 import dev.yesandbox.ytmvault.auth.YouTubeLoginResult
+import dev.yesandbox.ytmvault.automation.AutomationRules
 import dev.yesandbox.ytmvault.domain.Playlist
 import dev.yesandbox.ytmvault.domain.RemoteTrack
 import dev.yesandbox.ytmvault.domain.Track
@@ -130,4 +131,11 @@ data class SettingsScreenActions(
     val onBuildDiagnosticsPayload: () -> String = { "" },
     val onExportDiagnosticsJsonl: () -> Unit = {},
     val onClearDiagnostics: () -> Unit = {},
+    val onOpenVaultAdvancedHub: () -> Unit = {},
+    val onCloseVaultAdvancedHub: () -> Unit = {},
+    val onUpdateAutomationRules: (AutomationRules) -> Unit = {},
+    val onRunAutomationNow: () -> Unit = {},
+    val onSyncPlaylist: (String) -> Unit = {},
+    val onLoadAccountPlaylists: () -> Unit = {},
+    val onSyncAccountPlaylists: (List<AccountPlaylistSelection>) -> Unit = {},
 )

@@ -5,6 +5,8 @@ import dev.yesandbox.ytmvault.auth.InMemoryAuthSessionStore
 import dev.yesandbox.ytmvault.auth.YouTubeAuthSession
 import dev.yesandbox.ytmvault.auth.YouTubeLoginResult
 import dev.yesandbox.ytmvault.autoheal.AutoHealMatcher
+import dev.yesandbox.ytmvault.automation.AutomationRules
+import dev.yesandbox.ytmvault.automation.InMemoryAutomationRuleStore
 import dev.yesandbox.ytmvault.di.createSharedHttpClient
 import dev.yesandbox.ytmvault.di.vaultJson
 import dev.yesandbox.ytmvault.domain.DownloadStatus
@@ -487,11 +489,50 @@ class VaultViewModelTest {
             testScope.cancel()
         }
 
+    @Test
+    fun primaryDestinationsAndAutomationHubStateTransitions() =
+        runTest {
+            assertEquals(
+                listOf(VaultDestination.LIBRARY, VaultDestination.EXPLORE, VaultDestination.INSIGHTS),
+                VaultDestination.primaryDestinations,
+            )
+            val repo = createSeededRepository()
+            val mediaProvider = createFakeMediaProvider()
+            val testScope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
+            val ruleStore = InMemoryAutomationRuleStore()
+            val viewModel =
+                createTestViewModel(
+                    repo = repo,
+                    mediaProvider = mediaProvider,
+                    scope = testScope,
+                    automationRuleStore = ruleStore,
+                )
+            advanceUntilIdle()
+
+            assertEquals(VaultDestination.LIBRARY, viewModel.uiState.value.selectedDestination)
+            assertTrue(viewModel.uiState.value.automationRules.wifiOnly)
+            assertTrue(viewModel.uiState.value.automationRules.batteryFriendly)
+
+            val updatedRules = AutomationRules(autoSync = false, wifiOnly = false)
+            viewModel.updateAutomationRules(updatedRules)
+            assertEquals(updatedRules, viewModel.uiState.value.automationRules)
+            assertEquals(updatedRules, ruleStore.load())
+
+            viewModel.selectDestination(VaultDestination.SETTINGS)
+            viewModel.setVaultAdvancedHubOpen(true)
+            assertTrue(viewModel.uiState.value.isVaultAdvancedHubOpen)
+
+            viewModel.selectDestination(VaultDestination.LIBRARY)
+            assertFalse(viewModel.uiState.value.isVaultAdvancedHubOpen)
+            testScope.cancel()
+        }
+
     private fun createTestViewModel(
         repo: InMemoryVaultRepository,
         mediaProvider: FakeMediaProvider,
         scope: kotlinx.coroutines.CoroutineScope,
         lyricsProvider: LyricsProvider? = null,
+        automationRuleStore: InMemoryAutomationRuleStore = InMemoryAutomationRuleStore(),
     ): VaultViewModel {
         val httpClient = HttpClient(MockEngine { respondOk("") })
         val blobStore = FakeVaultBlobStore()
@@ -521,6 +562,7 @@ class VaultViewModelTest {
             scope = scope,
             nowProvider = { Instant.parse("2026-12-10T12:00:00Z").toEpochMilliseconds() },
             lyricsProvider = lyricsProvider,
+            automationRuleStore = automationRuleStore,
         )
     }
 }

@@ -5,13 +5,14 @@ import dev.yesandbox.ytmvault.analytics.LocalAnalyticsEngine
 import dev.yesandbox.ytmvault.auth.AuthSessionVault
 import dev.yesandbox.ytmvault.auth.YouTubeLoginResult
 import dev.yesandbox.ytmvault.autoheal.AutoHealMatcher
+import dev.yesandbox.ytmvault.automation.AutomationRuleStore
+import dev.yesandbox.ytmvault.automation.AutomationRules
+import dev.yesandbox.ytmvault.automation.BackgroundAutomationRunner
+import dev.yesandbox.ytmvault.automation.InMemoryAutomationRuleStore
 import dev.yesandbox.ytmvault.diagnostics.DiagnosticEnvironment
-import dev.yesandbox.ytmvault.diagnostics.DiagnosticEventInput
 import dev.yesandbox.ytmvault.diagnostics.DiagnosticLogger
 import dev.yesandbox.ytmvault.diagnostics.DiagnosticStage
 import dev.yesandbox.ytmvault.diagnostics.NoOpDiagnosticLogger
-import dev.yesandbox.ytmvault.diagnostics.buildDiagnosticsClipboardPayload
-import dev.yesandbox.ytmvault.diagnostics.diagnosticsExportFilename
 import dev.yesandbox.ytmvault.domain.AlbumPlayStat
 import dev.yesandbox.ytmvault.domain.AnalyticsPeriod
 import dev.yesandbox.ytmvault.domain.ArtistPlayStat
@@ -66,11 +67,15 @@ enum class VaultDestination(
     val label: String,
     val shortBadge: String,
 ) {
-    VAULT(label = "Vault", shortBadge = "V"),
+    LIBRARY(label = "Library", shortBadge = "L"),
     EXPLORE(label = "Explore", shortBadge = "E"),
-    QUEUE(label = "Queue", shortBadge = "Q"),
     INSIGHTS(label = "Insights", shortBadge = "I"),
     SETTINGS(label = "Settings", shortBadge = "S"),
+    ;
+
+    companion object {
+        val primaryDestinations: List<VaultDestination> = listOf(LIBRARY, EXPLORE, INSIGHTS)
+    }
 }
 
 /**
@@ -117,8 +122,9 @@ data class LyricsUiState(
  */
 @Immutable
 data class VaultUiState(
-    val selectedDestination: VaultDestination = VaultDestination.VAULT,
+    val selectedDestination: VaultDestination = VaultDestination.LIBRARY,
     val isFullPlayerOpen: Boolean = false,
+    val isVaultAdvancedHubOpen: Boolean = false,
     val health: VaultHealthSummary =
         VaultHealthSummary(
             totalPlaylists = 0,
@@ -177,6 +183,9 @@ data class VaultUiState(
     val diagnosticEntryCount: Int = 0,
     val diagnosticsStatusMessage: String? = null,
     val lyricsState: LyricsUiState = LyricsUiState(),
+    val automationRules: AutomationRules = AutomationRules(),
+    val isRunningAutomation: Boolean = false,
+    val automationStatusMessage: String? = null,
 )
 
 /**
@@ -207,8 +216,10 @@ class VaultViewModel(
     private val diagnosticLogger: DiagnosticLogger = NoOpDiagnosticLogger,
     private val diagnosticEnvironment: DiagnosticEnvironment? = null,
     private val lyricsProvider: LyricsProvider? = null,
+    private val automationRuleStore: AutomationRuleStore = InMemoryAutomationRuleStore(),
+    private val automationRunner: BackgroundAutomationRunner? = null,
 ) {
-    private val _uiState = MutableStateFlow(VaultUiState())
+    private val _uiState = MutableStateFlow(VaultUiState(automationRules = automationRuleStore.load()))
     val uiState: StateFlow<VaultUiState> = _uiState.asStateFlow()
     val playerState: StateFlow<PlayerUiState> = playerController.state
 
@@ -241,6 +252,25 @@ class VaultViewModel(
             diagnosticLogger = diagnosticLogger,
         )
 
+    private val diagnosticsCoordinator =
+        VaultDiagnosticsCoordinator(
+            uiState = _uiState,
+            diagnosticLogger = diagnosticLogger,
+            diagnosticEnvironment = diagnosticEnvironment,
+        )
+
+    private val automationCoordinator =
+        VaultAutomationCoordinator(
+            uiState = _uiState,
+            ruleStore = automationRuleStore,
+            runner = automationRunner,
+            onRefreshAfterRun = {
+                refreshVault()
+                refreshQueue()
+                refreshDiagnosticsCount()
+            },
+        )
+
     init {
         refreshAll()
         scope.launch {
@@ -261,13 +291,42 @@ class VaultViewModel(
     }
 
     fun selectDestination(destination: VaultDestination) {
-        _uiState.update { it.copy(selectedDestination = destination) }
+        _uiState.update {
+            it.copy(
+                selectedDestination = destination,
+                isVaultAdvancedHubOpen =
+                    if (destination == VaultDestination.SETTINGS) it.isVaultAdvancedHubOpen else false,
+            )
+        }
         when (destination) {
-            VaultDestination.VAULT -> refreshVault()
-            VaultDestination.QUEUE -> refreshQueue()
+            VaultDestination.LIBRARY -> refreshVault()
             VaultDestination.INSIGHTS -> refreshInsights()
-            VaultDestination.SETTINGS -> refreshAccountStatus()
+            VaultDestination.SETTINGS -> {
+                refreshAccountStatus()
+                refreshQueue()
+                refreshVault()
+                refreshDiagnosticsCount()
+            }
             VaultDestination.EXPLORE -> Unit
+        }
+    }
+
+    fun setVaultAdvancedHubOpen(open: Boolean) {
+        _uiState.update { it.copy(isVaultAdvancedHubOpen = open) }
+        if (open) {
+            refreshVault()
+            refreshQueue()
+            refreshDiagnosticsCount()
+        }
+    }
+
+    fun updateAutomationRules(rules: AutomationRules) {
+        automationCoordinator.updateRules(rules)
+    }
+
+    fun runAutomationNow() {
+        scope.launch {
+            automationCoordinator.runNow()
         }
     }
 
@@ -730,43 +789,17 @@ class VaultViewModel(
     }
 
     fun refreshDiagnosticsCount() {
-        _uiState.update { it.copy(diagnosticEntryCount = diagnosticLogger.entryCount()) }
+        diagnosticsCoordinator.refreshCount()
     }
 
-    fun buildDiagnosticsClipboardText(): String {
-        val recent = diagnosticLogger.readRecentLines()
-        return buildDiagnosticsClipboardPayload(
-            environment = diagnosticEnvironment,
-            recentJsonlLines = recent,
-        )
-    }
+    fun buildDiagnosticsClipboardText(): String = diagnosticsCoordinator.buildClipboardText()
 
     fun exportDiagnosticsJsonl() {
-        val fileName = diagnosticsExportFilename()
-        diagnosticLogger
-            .exportJsonl(fileName)
-            .onSuccess { path ->
-                _uiState.update {
-                    it.copy(
-                        diagnosticEntryCount = diagnosticLogger.entryCount(),
-                        diagnosticsStatusMessage = "Exported diagnostics to $path",
-                    )
-                }
-            }.onFailure { error ->
-                _uiState.update {
-                    it.copy(diagnosticsStatusMessage = error.message ?: "Diagnostics export failed.")
-                }
-            }
+        diagnosticsCoordinator.exportJsonl()
     }
 
     fun clearDiagnostics() {
-        diagnosticLogger.clear()
-        _uiState.update {
-            it.copy(
-                diagnosticEntryCount = 0,
-                diagnosticsStatusMessage = "Local diagnostic logs cleared.",
-            )
-        }
+        diagnosticsCoordinator.clear()
     }
 
     private fun recordDiagnosticError(
@@ -775,17 +808,12 @@ class VaultViewModel(
         error: Throwable,
         meta: Map<String, String> = emptyMap(),
     ) {
-        diagnosticLogger.recordError(
-            DiagnosticEventInput(
-                stage = stage,
-                sourceUrl = sourceUrl,
-                errorType = error::class.simpleName,
-                message = error.message,
-                cause = error,
-                meta = meta,
-            ),
+        diagnosticsCoordinator.recordError(
+            stage = stage,
+            sourceUrl = sourceUrl,
+            error = error,
+            meta = meta,
         )
-        _uiState.update { it.copy(diagnosticEntryCount = diagnosticLogger.entryCount()) }
     }
 
     private fun InsightsPeriod.toAnalyticsPeriod(): AnalyticsPeriod =

@@ -3,6 +3,11 @@ package dev.yesandbox.ytmvault.di
 import dev.yesandbox.ytmvault.analytics.LocalAnalyticsEngine
 import dev.yesandbox.ytmvault.auth.AuthSessionVault
 import dev.yesandbox.ytmvault.autoheal.AutoHealMatcher
+import dev.yesandbox.ytmvault.automation.AutomationEnvironmentProvider
+import dev.yesandbox.ytmvault.automation.AutomationEnvironmentSnapshot
+import dev.yesandbox.ytmvault.automation.AutomationRuleStore
+import dev.yesandbox.ytmvault.automation.BackgroundAutomationRunner
+import dev.yesandbox.ytmvault.automation.InMemoryAutomationRuleStore
 import dev.yesandbox.ytmvault.catalog.CoverArtArchiveClient
 import dev.yesandbox.ytmvault.catalog.DeezerPublicCatalogClient
 import dev.yesandbox.ytmvault.catalog.ListenBrainzScrobbleClient
@@ -164,6 +169,22 @@ val sharedModule: Module =
                 mediaProvider = get(),
                 autoHealMatcher = get(),
                 repository = get(),
+            )
+        }
+        single<AutomationRuleStore> { InMemoryAutomationRuleStore() }
+        single {
+            BackgroundAutomationRunner(
+                repository = get(),
+                syncEngine = get(),
+                downloadQueue = get(),
+                autoHealMatcher = get(),
+                ruleStore = get(),
+                metadataEnrichmentPipeline = getOrNull<MetadataEnrichmentPipeline>(),
+                lyricsProvider = getOrNull<LyricsProvider>(),
+                environmentProvider =
+                    getOrNull<AutomationEnvironmentProvider>()
+                        ?: AutomationEnvironmentProvider { AutomationEnvironmentSnapshot() },
+                diagnosticLogger = getOrNull<DiagnosticLogger>() ?: NoOpDiagnosticLogger,
             )
         }
     }

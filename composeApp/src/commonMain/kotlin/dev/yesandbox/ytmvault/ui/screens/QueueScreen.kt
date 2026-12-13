@@ -190,7 +190,7 @@ private fun QueueCompactSectionSwitch(
 }
 
 @Composable
-private fun DownloadQueueColumn(
+internal fun DownloadQueueColumn(
     uiState: VaultUiState,
     selectedFilter: QueueJobFilter,
     onSelectFilter: (QueueJobFilter) -> Unit,

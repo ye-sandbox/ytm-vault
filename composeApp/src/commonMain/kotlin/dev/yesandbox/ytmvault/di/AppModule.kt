@@ -1,5 +1,8 @@
 package dev.yesandbox.ytmvault.di
 
+import dev.yesandbox.ytmvault.automation.AutomationRuleStore
+import dev.yesandbox.ytmvault.automation.BackgroundAutomationRunner
+import dev.yesandbox.ytmvault.automation.InMemoryAutomationRuleStore
 import dev.yesandbox.ytmvault.diagnostics.DiagnosticLogger
 import dev.yesandbox.ytmvault.diagnostics.NoOpDiagnosticLogger
 import dev.yesandbox.ytmvault.lyrics.LyricsProvider
@@ -47,6 +50,8 @@ val appModule: Module =
                 diagnosticLogger = getOrNull<DiagnosticLogger>() ?: NoOpDiagnosticLogger,
                 diagnosticEnvironment = getOrNull(),
                 lyricsProvider = getOrNull<LyricsProvider>(),
+                automationRuleStore = getOrNull<AutomationRuleStore>() ?: InMemoryAutomationRuleStore(),
+                automationRunner = getOrNull<BackgroundAutomationRunner>(),
             )
         }
     }

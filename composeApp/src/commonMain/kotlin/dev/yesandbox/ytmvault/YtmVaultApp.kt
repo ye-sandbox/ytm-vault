@@ -31,7 +31,6 @@ import dev.yesandbox.ytmvault.ui.player.fullPlayerEnterTransition
 import dev.yesandbox.ytmvault.ui.player.fullPlayerExitTransition
 import dev.yesandbox.ytmvault.ui.screens.ExploreScreen
 import dev.yesandbox.ytmvault.ui.screens.InsightsScreen
-import dev.yesandbox.ytmvault.ui.screens.QueueScreen
 import dev.yesandbox.ytmvault.ui.screens.SettingsScreen
 import dev.yesandbox.ytmvault.ui.screens.VaultScreen
 import dev.yesandbox.ytmvault.ui.shell.CompactVaultLayout
@@ -150,6 +149,13 @@ private fun buildSettingsActions(viewModel: VaultViewModel): SettingsScreenActio
         onBuildDiagnosticsPayload = viewModel::buildDiagnosticsClipboardText,
         onExportDiagnosticsJsonl = viewModel::exportDiagnosticsJsonl,
         onClearDiagnostics = viewModel::clearDiagnostics,
+        onOpenVaultAdvancedHub = { viewModel.setVaultAdvancedHubOpen(true) },
+        onCloseVaultAdvancedHub = { viewModel.setVaultAdvancedHubOpen(false) },
+        onUpdateAutomationRules = viewModel::updateAutomationRules,
+        onRunAutomationNow = viewModel::runAutomationNow,
+        onSyncPlaylist = viewModel::syncPlaylistByBrowseId,
+        onLoadAccountPlaylists = viewModel::loadAccountPlaylists,
+        onSyncAccountPlaylists = viewModel::syncSelectedAccountPlaylists,
     )
 
 @Suppress("LongMethod")
@@ -221,7 +227,7 @@ private fun VaultDestinationHost(
     actions: VaultShellActions,
 ) {
     when (uiState.selectedDestination) {
-        VaultDestination.VAULT ->
+        VaultDestination.LIBRARY ->
             VaultScreen(
                 uiState = uiState,
                 activeVideoId = playerState.currentItem?.videoId,
@@ -239,13 +245,6 @@ private fun VaultDestinationHost(
                 activePlayingVideoId = playerState.currentItem?.videoId,
                 isExpandedLayout = isExpandedLayout,
             )
-        VaultDestination.QUEUE ->
-            QueueScreen(
-                uiState = uiState,
-                isExpandedLayout = isExpandedLayout,
-                bottomPadding = bottomPadding,
-                actions = actions.queue,
-            )
         VaultDestination.INSIGHTS ->
             InsightsScreen(
                 uiState = uiState,
@@ -260,6 +259,7 @@ private fun VaultDestinationHost(
                 isExpandedLayout = isExpandedLayout,
                 bottomPadding = bottomPadding,
                 actions = actions.settings,
+                queueActions = actions.queue,
                 onSetScheme = actions.theme.onSetScheme,
                 onSetPalette = actions.theme.onSetPalette,
                 onSetAccent = actions.theme.onSetAccent,

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -37,11 +39,9 @@ import dev.yesandbox.ytmvault.theme.LocalVaultThemeChromeConfig
 import dev.yesandbox.ytmvault.ui.VaultDestination
 import dev.yesandbox.ytmvault.ui.VaultShellActions
 import dev.yesandbox.ytmvault.ui.VaultUiState
-import dev.yesandbox.ytmvault.ui.components.VaultBadgeTone
 import dev.yesandbox.ytmvault.ui.components.VaultFrostedChrome
 import dev.yesandbox.ytmvault.ui.components.VaultIcon
 import dev.yesandbox.ytmvault.ui.components.VaultIconGlyph
-import dev.yesandbox.ytmvault.ui.components.VaultStatusBadge
 import dev.yesandbox.ytmvault.ui.player.MiniPlayerBar
 
 @Suppress("LongMethod")
@@ -85,17 +85,42 @@ internal fun CompactVaultLayout(
                                 style = MaterialTheme.typography.titleLarge,
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
+                            val subtitle =
+                                if (uiState.selectedDestination == VaultDestination.SETTINGS &&
+                                    uiState.isVaultAdvancedHubOpen
+                                ) {
+                                    "Vault & Advanced"
+                                } else {
+                                    uiState.selectedDestination.label
+                                }
                             Text(
-                                text = uiState.selectedDestination.label,
+                                text = subtitle,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
-                    VaultStatusBadge(
-                        label = "${uiState.health.downloadedTracks}/${uiState.health.totalTracks} OFFLINE",
-                        tone = VaultBadgeTone.VAULTED,
-                    )
+                    val isSettingsSelected = uiState.selectedDestination == VaultDestination.SETTINGS
+                    IconButton(
+                        onClick = { actions.onSelectDestination(VaultDestination.SETTINGS) },
+                        modifier =
+                            Modifier
+                                .defaultMinSize(48.dp, 48.dp)
+                                .testTag("nav_action_settings"),
+                    ) {
+                        VaultIcon(
+                            glyph = VaultIconGlyph.SETTINGS,
+                            size = 22.dp,
+                            tint =
+                                if (isSettingsSelected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            filled = isSettingsSelected,
+                            contentDescription = "Settings",
+                        )
+                    }
                 }
             }
         },
@@ -115,7 +140,7 @@ internal fun CompactVaultLayout(
                         tonalElevation = 0.dp,
                         modifier = Modifier.navigationBarsPadding(),
                     ) {
-                        VaultDestination.entries.forEach { dest ->
+                        VaultDestination.primaryDestinations.forEach { dest ->
                             val selected = uiState.selectedDestination == dest
                             NavigationBarItem(
                                 selected = selected,
@@ -184,7 +209,7 @@ internal fun ExpandedVaultLayout(
                 }
             },
         ) {
-            VaultDestination.entries.forEach { dest ->
+            VaultDestination.primaryDestinations.forEach { dest ->
                 val selected = uiState.selectedDestination == dest
                 NavigationRailItem(
                     selected = selected,
@@ -202,6 +227,29 @@ internal fun ExpandedVaultLayout(
                     modifier = Modifier.testTag("rail_tab_${dest.name.lowercase()}"),
                 )
             }
+            Spacer(modifier = Modifier.weight(1f))
+            val settingsSelected = uiState.selectedDestination == VaultDestination.SETTINGS
+            NavigationRailItem(
+                selected = settingsSelected,
+                onClick = { actions.onSelectDestination(VaultDestination.SETTINGS) },
+                icon = {
+                    VaultIcon(
+                        glyph = VaultIconGlyph.SETTINGS,
+                        size = 20.dp,
+                        filled = settingsSelected,
+                    )
+                },
+                label = { Text(VaultDestination.SETTINGS.label, style = MaterialTheme.typography.labelSmall) },
+                colors =
+                    NavigationRailItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                        indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ),
+                modifier = Modifier.testTag("rail_tab_settings"),
+            )
         }
         Box(
             modifier =
@@ -231,9 +279,8 @@ internal fun ExpandedVaultLayout(
 
 internal fun VaultDestination.toIconGlyph(): VaultIconGlyph =
     when (this) {
-        VaultDestination.VAULT -> VaultIconGlyph.VAULT
+        VaultDestination.LIBRARY -> VaultIconGlyph.VAULT
         VaultDestination.EXPLORE -> VaultIconGlyph.EXPLORE
-        VaultDestination.QUEUE -> VaultIconGlyph.QUEUE
         VaultDestination.INSIGHTS -> VaultIconGlyph.INSIGHTS
         VaultDestination.SETTINGS -> VaultIconGlyph.SETTINGS
     }

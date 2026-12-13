@@ -7,12 +7,7 @@
 
 ## Active Task
 
-### `[11.1]` Player-First UI/UX Simplification & Automation Hub
-> Status: Planned (awaiting explicit approval to begin implementation)
-
-- [ ] Simplify primary navigation to a standard music-player layout (`Library`, `Explore`, `Insights`) and remove technical badges (`X/Y OFFLINE`, raw queue status) from the default chrome.
-- [ ] Consolidate technical/vault features (`Queue`, `Sync`, `Wi-Fi P2P`, `Portability`, `Vault Health`, `Diagnostics`) into a dedicated `Vault & Advanced` hub inside Settings/top menu.
-- [ ] Add background automation rules (`Auto-Sync`, `Auto-Download`, `Auto-Enrich Metadata & Lyrics`, `Silent Auto-Heal`) with Wi-Fi-only / battery-friendly defaults.
+*(No active task — `[11.1]` completed. Awaiting next task or `[99.1]` release tagging.)*
 
 ---
 
@@ -33,12 +28,13 @@
 | [08.1] | Local Diagnostics JSONL Ring Buffer, Error Capture & Settings Export | `HEAD` | 2026-12-13 |
 | [09.1] | Spotify-Style Synchronized Lyrics (`LRCLIB` + SQLite Cache + Player UI) | `c23edd9` | 2026-12-13 |
 | [10.1] | Multi-Source Metadata & Catalog Enrichment Pipeline | `HEAD` | 2026-12-13 |
+| [11.1] | Player-First UI/UX Simplification & Automation Hub | `HEAD` | 2026-12-13 |
 
 ---
 
 ## Backlog (Upcoming, in priority order)
 
-*(No remaining backlog items — next planned task is `[11.1]` above.)*
+*(No remaining backlog items.)*
 
 ---
 

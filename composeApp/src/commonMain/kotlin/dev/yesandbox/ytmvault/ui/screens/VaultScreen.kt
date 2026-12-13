@@ -151,11 +151,9 @@ private fun VaultOverviewColumn(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item(key = "vault_search_and_sync", contentType = "search_header") {
-            VaultSearchAndSyncHeader(
+            LibrarySearchHeader(
                 query = uiState.vaultSearchQuery,
-                isSyncing = uiState.isSyncingPlaylist,
                 onQueryChange = actions.onSearchQueryChange,
-                onOpenSyncSheet = onOpenSyncSheet,
             )
         }
 
@@ -166,15 +164,6 @@ private fun VaultOverviewColumn(
                     onDismiss = actions.onDismissStatus,
                 )
             }
-        }
-
-        item(key = "vault_health_card", contentType = "health_strip") {
-            VaultHealthCard(
-                health = uiState.health,
-                unavailableCount = uiState.unavailableTracks.size,
-                isHealingTracks = uiState.isHealingTracks,
-                onHealAllUnavailable = actions.onHealAllUnavailable,
-            )
         }
 
         if (uiState.vaultSearchQuery.isNotBlank()) {

@@ -31,6 +31,7 @@ import dev.yesandbox.ytmvault.theme.VaultBrandAccent
 import dev.yesandbox.ytmvault.theme.VaultColorSchemeMode
 import dev.yesandbox.ytmvault.theme.VaultPalette
 import dev.yesandbox.ytmvault.theme.VaultThemePreferences
+import dev.yesandbox.ytmvault.ui.QueueScreenActions
 import dev.yesandbox.ytmvault.ui.SettingsScreenActions
 import dev.yesandbox.ytmvault.ui.VaultUiState
 import dev.yesandbox.ytmvault.ui.components.VaultBadgeTone
@@ -38,6 +39,7 @@ import dev.yesandbox.ytmvault.ui.components.VaultCard
 import dev.yesandbox.ytmvault.ui.components.VaultIcon
 import dev.yesandbox.ytmvault.ui.components.VaultIconGlyph
 import dev.yesandbox.ytmvault.ui.components.VaultPrimaryButton
+import dev.yesandbox.ytmvault.ui.components.VaultSecondaryButton
 import dev.yesandbox.ytmvault.ui.components.VaultStatusBadge
 import org.jetbrains.compose.resources.stringResource
 import ytm_vault.composeapp.generated.resources.Res
@@ -64,6 +66,7 @@ fun SettingsScreen(
     onSetSolidSurfaces: (Boolean) -> Unit,
     onSetHighContrast: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    queueActions: QueueScreenActions = QueueScreenActions({}, {}, {}, {}, {}),
 ) {
     var showPaletteBrowser by rememberSaveable { mutableStateOf(false) }
     var showYouTubeLoginDialog by rememberSaveable { mutableStateOf(false) }
@@ -80,11 +83,13 @@ fun SettingsScreen(
             onOpenPaletteBrowser = { showPaletteBrowser = true },
         )
     }
-    val maintenanceCard: @Composable () -> Unit = {
-        VaultMaintenanceCard(
-            unavailableCount = uiState.unavailableTracks.size,
-            isHealing = uiState.isHealingTracks,
-            onHealAllUnavailable = actions.onHealAllUnavailable,
+    val automationCard: @Composable () -> Unit = {
+        AutomationSettingsCard(
+            rules = uiState.automationRules,
+            isRunning = uiState.isRunningAutomation,
+            statusMessage = uiState.automationStatusMessage,
+            onUpdateRules = actions.onUpdateAutomationRules,
+            onRunNow = actions.onRunAutomationNow,
         )
     }
     val ytCard: @Composable () -> Unit = {
@@ -95,20 +100,11 @@ fun SettingsScreen(
         )
     }
     val lastFmCard: @Composable () -> Unit = { LastFmAccountSettingsCard(uiState = uiState, actions = actions) }
-    val portabilityCard: @Composable () -> Unit = {
-        PortabilitySummaryCard(
-            uiState = uiState,
-            onOpenExportSheet = { portabilityMode = PortabilitySheetMode.EXPORT },
-            onOpenImportSheet = { portabilityMode = PortabilitySheetMode.IMPORT },
-        )
-    }
-    val diagnosticsCard: @Composable () -> Unit = {
-        DiagnosticsSettingsCard(
-            entryCount = uiState.diagnosticEntryCount,
-            statusMessage = uiState.diagnosticsStatusMessage,
-            onBuildClipboardPayload = actions.onBuildDiagnosticsPayload,
-            onExportJsonl = actions.onExportDiagnosticsJsonl,
-            onClear = actions.onClearDiagnostics,
+    val vaultAdvancedCard: @Composable () -> Unit = {
+        VaultAdvancedEntryCard(
+            pendingJobs = uiState.health.pendingJobs,
+            unavailableCount = uiState.unavailableTracks.size,
+            onOpenHub = actions.onOpenVaultAdvancedHub,
         )
     }
 
@@ -116,7 +112,17 @@ fun SettingsScreen(
         val isExpanded = isExpandedLayout || maxWidth >= SettingsExpandedThreshold
         val padding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomPadding)
 
-        if (isExpanded) {
+        if (uiState.isVaultAdvancedHubOpen) {
+            VaultAdvancedHubScreen(
+                uiState = uiState,
+                isExpandedLayout = isExpanded,
+                bottomPadding = bottomPadding,
+                settingsActions = actions,
+                queueActions = queueActions,
+                onOpenPortability = { mode -> portabilityMode = mode },
+                onClose = actions.onCloseVaultAdvancedHub,
+            )
+        } else if (isExpanded) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                 LazyColumn(
                     modifier =
@@ -131,13 +137,12 @@ fun SettingsScreen(
                         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp), Alignment.Top) {
                             Column(Modifier.weight(1f), Arrangement.spacedBy(12.dp)) {
                                 appearanceCard()
-                                maintenanceCard()
-                                diagnosticsCard()
+                                automationCard()
                             }
                             Column(Modifier.weight(1f), Arrangement.spacedBy(12.dp)) {
                                 ytCard()
                                 lastFmCard()
-                                portabilityCard()
+                                vaultAdvancedCard()
                             }
                         }
                     }
@@ -150,11 +155,10 @@ fun SettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item(key = "appearance_card", contentType = "appearance") { appearanceCard() }
+                item(key = "automation_card", contentType = "automation") { automationCard() }
                 item(key = "yt_account_card", contentType = "yt_account") { ytCard() }
                 item(key = "lastfm_account_card", contentType = "lastfm_account") { lastFmCard() }
-                item(key = "portability_card", contentType = "portability") { portabilityCard() }
-                item(key = "maintenance_card", contentType = "maintenance") { maintenanceCard() }
-                item(key = "diagnostics_card", contentType = "diagnostics") { diagnosticsCard() }
+                item(key = "vault_advanced_card", contentType = "vault_advanced") { vaultAdvancedCard() }
             }
         }
 
@@ -190,7 +194,53 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun VaultMaintenanceCard(
+private fun VaultAdvancedEntryCard(
+    pendingJobs: Int,
+    unavailableCount: Int,
+    onOpenHub: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    VaultCard(modifier = modifier.fillMaxWidth().testTag("vault_advanced_entry_card"), contentPadding = 16.dp) {
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            Text(
+                text = "Vault & Advanced",
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.weight(1f),
+            )
+            VaultIcon(
+                glyph = VaultIconGlyph.VAULT,
+                size = 18.dp,
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "Queue, Sync, Wi-Fi P2P, Portability, Vault Health & Diagnostics",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (pendingJobs > 0 || unavailableCount > 0) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "$pendingJobs queued • $unavailableCount unavailable",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        VaultSecondaryButton(
+            onClick = onOpenHub,
+            modifier = Modifier.fillMaxWidth().testTag("open_vault_advanced_btn"),
+        ) {
+            VaultIcon(glyph = VaultIconGlyph.QUEUE, size = 16.dp)
+            Spacer(Modifier.width(8.dp))
+            Text("Open Vault & Advanced")
+        }
+    }
+}
+
+@Composable
+internal fun VaultMaintenanceCard(
     unavailableCount: Int,
     isHealing: Boolean,
     onHealAllUnavailable: () -> Unit,
