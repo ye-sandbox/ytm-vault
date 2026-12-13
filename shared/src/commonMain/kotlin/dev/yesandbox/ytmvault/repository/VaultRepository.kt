@@ -15,6 +15,9 @@ import dev.yesandbox.ytmvault.domain.ListeningEventSource
 import dev.yesandbox.ytmvault.domain.ListeningSummary
 import dev.yesandbox.ytmvault.domain.ListeningTimestamp
 import dev.yesandbox.ytmvault.domain.PendingScrobble
+import dev.yesandbox.ytmvault.domain.PeriodicReport
+import dev.yesandbox.ytmvault.domain.PeriodicReportSummaryPayload
+import dev.yesandbox.ytmvault.domain.PeriodicReportType
 import dev.yesandbox.ytmvault.domain.Playlist
 import dev.yesandbox.ytmvault.domain.PlaylistItem
 import dev.yesandbox.ytmvault.domain.RemotePlaylistSnapshot
@@ -308,6 +311,26 @@ interface VaultRepository {
     suspend fun upsertTrackLyrics(lyrics: TrackLyrics)
 
     suspend fun deleteTrackLyrics(videoId: String)
+
+    suspend fun savePeriodicReport(report: PeriodicReport)
+
+    suspend fun listPeriodicReports(limit: Int = 20): ImmutableList<PeriodicReport>
+
+    suspend fun getPeriodicReportById(id: String): PeriodicReport?
+
+    suspend fun getLatestPeriodicReportByType(reportType: PeriodicReportType): PeriodicReport?
+
+    suspend fun hasPeriodicReportForWindow(
+        reportType: PeriodicReportType,
+        sourceFilter: InsightsSourceFilter,
+        periodStart: String,
+        periodEnd: String,
+    ): Boolean
+
+    suspend fun markPeriodicReportNotified(
+        id: String,
+        notifiedAtIso: String,
+    )
 }
 
 /**
@@ -327,7 +350,7 @@ data class ScrobbleOutboxUpdate(
  * SQLDelight-backed [VaultRepository] enforcing `BEGIN IMMEDIATE` write transactions
  * and chunked batching (`<= 1,000` rows per transaction).
  */
-@Suppress("TooManyFunctions")
+@Suppress("TooManyFunctions", "LargeClass")
 class SqlDelightVaultRepository(
     private val session: VaultDatabaseSession,
     private val json: Json,
@@ -957,6 +980,76 @@ class SqlDelightVaultRepository(
             deleteTrackLyricsByVideoId(videoId)
         }
     }
+
+    override suspend fun savePeriodicReport(report: PeriodicReport) {
+        val payloadJson = json.encodeToString(report.summary)
+        session.writeImmediate {
+            upsertPeriodicReport(
+                id = report.id,
+                report_type = report.reportType.name,
+                source_filter = report.sourceFilter.name,
+                period_start = report.periodStart,
+                period_end = report.periodEnd,
+                payload_json = payloadJson,
+                generated_at = report.generatedAt,
+                notified_at = report.notifiedAt,
+            )
+        }
+    }
+
+    override suspend fun listPeriodicReports(limit: Int): ImmutableList<PeriodicReport> =
+        queries
+            .selectPeriodicReports(limit.toLong())
+            .executeAsList()
+            .map { it.toPeriodicReport() }
+            .toImmutableList()
+
+    override suspend fun getPeriodicReportById(id: String): PeriodicReport? =
+        queries
+            .selectPeriodicReportById(id)
+            .executeAsOneOrNull()
+            ?.toPeriodicReport()
+
+    override suspend fun getLatestPeriodicReportByType(reportType: PeriodicReportType): PeriodicReport? =
+        queries
+            .selectLatestPeriodicReportByType(reportType.name)
+            .executeAsOneOrNull()
+            ?.toPeriodicReport()
+
+    override suspend fun hasPeriodicReportForWindow(
+        reportType: PeriodicReportType,
+        sourceFilter: InsightsSourceFilter,
+        periodStart: String,
+        periodEnd: String,
+    ): Boolean =
+        queries
+            .selectPeriodicReportByWindow(
+                reportType.name,
+                sourceFilter.name,
+                periodStart,
+                periodEnd,
+            ).executeAsOneOrNull() != null
+
+    override suspend fun markPeriodicReportNotified(
+        id: String,
+        notifiedAtIso: String,
+    ) {
+        session.writeImmediate {
+            markPeriodicReportNotified(notified_at = notifiedAtIso, id = id)
+        }
+    }
+
+    private fun dev.yesandbox.ytmvault.db.Periodic_reports.toPeriodicReport(): PeriodicReport =
+        PeriodicReport(
+            id = id,
+            reportType = PeriodicReportType.valueOf(report_type),
+            sourceFilter = InsightsSourceFilter.valueOf(source_filter),
+            periodStart = period_start,
+            periodEnd = period_end,
+            summary = json.decodeFromString<PeriodicReportSummaryPayload>(payload_json),
+            generatedAt = generated_at,
+            notifiedAt = notified_at,
+        )
 
     companion object {
         const val MAX_BATCH_SIZE = 1_000

@@ -90,6 +90,10 @@ fun SettingsScreen(
             statusMessage = uiState.automationStatusMessage,
             onUpdateRules = actions.onUpdateAutomationRules,
             onRunNow = actions.onRunAutomationNow,
+            periodicReports = uiState.periodicReports,
+            isGeneratingReport = uiState.isGeneratingReport,
+            onGenerateReport = actions.onGeneratePeriodicReport,
+            onOpenReport = actions.onOpenPeriodicReport,
         )
     }
     val ytCard: @Composable () -> Unit = {

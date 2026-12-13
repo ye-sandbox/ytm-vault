@@ -1,6 +1,7 @@
 package dev.yesandbox.ytmvault.di
 
 import dev.yesandbox.ytmvault.analytics.LocalAnalyticsEngine
+import dev.yesandbox.ytmvault.analytics.PeriodicReportGenerator
 import dev.yesandbox.ytmvault.auth.AuthSessionVault
 import dev.yesandbox.ytmvault.autoheal.AutoHealMatcher
 import dev.yesandbox.ytmvault.automation.AutomationEnvironmentProvider
@@ -159,6 +160,15 @@ val sharedModule: Module =
             )
         }
         single { LocalAnalyticsEngine(repository = get()) }
+        single {
+            PeriodicReportGenerator(
+                repository = get(),
+                analyticsEngine = get(),
+                ruleStore = get(),
+                lastFmScrobbleClient = getOrNull<LastFmScrobbleClient>(),
+                listenBrainzClient = getOrNull<ListenBrainzScrobbleClient>(),
+            )
+        }
         single<LyricsProvider> { LrclibClient(httpClient = get(), json = get()) }
         single {
             MetadataEnrichmentPipeline(

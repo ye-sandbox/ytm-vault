@@ -7,7 +7,7 @@
 
 ## Active Task
 
-*(Task `[13.1]` completed — proceeding to `[13.2]`.)*
+*(No active task — `[13.2]` completed. Awaiting next task or `[99.1]` release tagging.)*
 
 ---
 
@@ -31,7 +31,8 @@
 | [11.1] | Player-First UI/UX Simplification & Automation Hub | `HEAD` | 2026-12-13 |
 | [12.1] | Full ListenBrainz Support (Android + Desktop) | `5777233` | 2026-12-13 |
 | [12.2] | Android `MediaSessionService` (Media3) | `HEAD` | 2026-12-13 |
-| [13.1] | Visual Insights Enrichment, Comparative Deltas & Source Filter | `HEAD` | 2026-12-13 |
+| [13.1] | Visual Insights Enrichment, Comparative Deltas & Source Filter | `d8e05d9` | 2026-12-13 |
+| [13.2] | Weekly/Monthly Periodic Reports, Notifications & ListenBrainz Import | `HEAD` | 2026-12-13 |
 
 ---
 

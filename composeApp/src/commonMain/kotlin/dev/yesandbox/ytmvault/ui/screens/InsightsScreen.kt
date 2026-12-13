@@ -32,6 +32,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.yesandbox.ytmvault.domain.InsightsSourceFilter
 import dev.yesandbox.ytmvault.domain.ListeningSummary
+import dev.yesandbox.ytmvault.domain.PeriodicReport
+import dev.yesandbox.ytmvault.domain.PeriodicReportType
 import dev.yesandbox.ytmvault.theme.VaultRadii
 import dev.yesandbox.ytmvault.ui.InsightsPeriod
 import dev.yesandbox.ytmvault.ui.VaultUiState
@@ -54,7 +56,7 @@ import ytm_vault.composeapp.generated.resources.insights_summary_title
 
 private val InsightsExpandedThreshold = 720.dp
 
-@Suppress("LongMethod")
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
 fun InsightsScreen(
     uiState: VaultUiState,
@@ -62,6 +64,8 @@ fun InsightsScreen(
     onSelectPeriod: (InsightsPeriod) -> Unit,
     modifier: Modifier = Modifier,
     onSelectSourceFilter: (InsightsSourceFilter) -> Unit = {},
+    onOpenReport: (PeriodicReport) -> Unit = {},
+    onDismissReportBanner: () -> Unit = {},
     isExpandedLayout: Boolean = false,
 ) {
     val summary = uiState.listeningSummary
@@ -93,6 +97,17 @@ fun InsightsScreen(
                     onSelect = onSelectSourceFilter,
                     modifier = inset,
                 )
+            }
+
+            uiState.pendingReportBanner?.let { banner ->
+                item(key = "insights_report_banner", contentType = "report_banner") {
+                    PeriodicReportBannerCard(
+                        report = banner,
+                        onOpen = { onOpenReport(banner) },
+                        onDismiss = onDismissReportBanner,
+                        modifier = inset,
+                    )
+                }
             }
 
             if (summary.totalPlays == 0L) {
@@ -381,6 +396,50 @@ private fun InsightsSummaryKpiCard(
                     summary.uniqueTracks.toString(),
                     modifier = Modifier.weight(1f).testTag("insights_kpi_tracks"),
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PeriodicReportBannerCard(
+    report: PeriodicReport,
+    onOpen: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val label =
+        when (report.reportType) {
+            PeriodicReportType.WEEKLY -> "Weekly Report Ready"
+            PeriodicReportType.MONTHLY -> "Monthly Report Ready"
+        }
+    VaultCard(modifier = modifier.fillMaxWidth().testTag("insights_report_banner"), contentPadding = 14.dp) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "${report.periodStart} – ${report.periodEnd} · ${report.summary.totalPlays} plays",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                androidx.compose.material3.TextButton(onClick = onOpen) {
+                    Text("View")
+                }
+                androidx.compose.material3.TextButton(onClick = onDismiss) {
+                    Text("Dismiss")
+                }
             }
         }
     }

@@ -13,6 +13,7 @@ import dev.yesandbox.ytmvault.domain.DownloadStatus
 import dev.yesandbox.ytmvault.domain.InsightsSourceFilter
 import dev.yesandbox.ytmvault.domain.ListeningEvent
 import dev.yesandbox.ytmvault.domain.ListeningEventSource
+import dev.yesandbox.ytmvault.domain.PeriodicReportType
 import dev.yesandbox.ytmvault.domain.Playlist
 import dev.yesandbox.ytmvault.domain.RemoteAccountPlaylist
 import dev.yesandbox.ytmvault.domain.RemoteStatus
@@ -160,6 +161,35 @@ class VaultViewModelTest {
             advanceUntilIdle()
             assertEquals(1L, viewModel.uiState.value.listeningSummary.totalPlays)
             assertEquals(InsightsSourceFilter.LOCAL_ONLY, viewModel.uiState.value.insightsSourceFilter)
+            testScope.cancel()
+        }
+
+    @Test
+    fun periodicReportGenerationAndOpenFlowUpdatesInsightsAndDismissesBanner() =
+        runTest {
+            val repo = createSeededRepository()
+            val mediaProvider = createFakeMediaProvider()
+            val testScope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
+            val viewModel = createTestViewModel(repo, mediaProvider, testScope)
+            advanceUntilIdle()
+
+            viewModel.generatePeriodicReportNow(PeriodicReportType.WEEKLY)
+            advanceUntilIdle()
+
+            val banner = viewModel.uiState.value.pendingReportBanner
+            assertNotNull(banner)
+            assertEquals(1, viewModel.uiState.value.periodicReports.size)
+
+            viewModel.openPeriodicReport(banner)
+            advanceUntilIdle()
+
+            assertEquals(VaultDestination.INSIGHTS, viewModel.uiState.value.selectedDestination)
+            assertNull(viewModel.uiState.value.pendingReportBanner)
+            assertNotNull(
+                viewModel.uiState.value.periodicReports
+                    .first()
+                    .notifiedAt,
+            )
             testScope.cancel()
         }
 

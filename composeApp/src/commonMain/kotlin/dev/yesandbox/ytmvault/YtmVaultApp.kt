@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -13,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.yesandbox.ytmvault.domain.InsightsSourceFilter
 import dev.yesandbox.ytmvault.player.PlayerUiState
 import dev.yesandbox.ytmvault.theme.VaultTheme
 import dev.yesandbox.ytmvault.theme.VaultThemeController
@@ -46,7 +48,17 @@ private val CompactWidthThreshold = 720.dp
 fun YtmVaultApp(
     modifier: Modifier = Modifier,
     viewModel: VaultViewModel = koinInject(),
+    initialDestination: VaultDestination? = null,
+    initialSourceFilter: InsightsSourceFilter? = null,
 ) {
+    LaunchedEffect(initialDestination, initialSourceFilter) {
+        if (initialSourceFilter != null) {
+            viewModel.selectInsightsSourceFilter(initialSourceFilter)
+        }
+        if (initialDestination != null) {
+            viewModel.selectDestination(initialDestination)
+        }
+    }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val playerState by viewModel.playerState.collectAsStateWithLifecycle()
     val themeScope = rememberCoroutineScope()
@@ -156,6 +168,9 @@ private fun buildSettingsActions(viewModel: VaultViewModel): SettingsScreenActio
         onCloseVaultAdvancedHub = { viewModel.setVaultAdvancedHubOpen(false) },
         onUpdateAutomationRules = viewModel::updateAutomationRules,
         onRunAutomationNow = viewModel::runAutomationNow,
+        onGeneratePeriodicReport = viewModel::generatePeriodicReportNow,
+        onOpenPeriodicReport = viewModel::openPeriodicReport,
+        onDismissReportBanner = viewModel::dismissReportBanner,
         onSyncPlaylist = viewModel::syncPlaylistByBrowseId,
         onLoadAccountPlaylists = viewModel::loadAccountPlaylists,
         onSyncAccountPlaylists = viewModel::syncSelectedAccountPlaylists,
@@ -254,6 +269,8 @@ private fun VaultDestinationHost(
                 bottomPadding = bottomPadding,
                 onSelectPeriod = actions.onSelectInsightsPeriod,
                 onSelectSourceFilter = actions.onSelectInsightsSourceFilter,
+                onOpenReport = actions.settings.onOpenPeriodicReport,
+                onDismissReportBanner = actions.settings.onDismissReportBanner,
                 isExpandedLayout = isExpandedLayout,
             )
         VaultDestination.SETTINGS ->

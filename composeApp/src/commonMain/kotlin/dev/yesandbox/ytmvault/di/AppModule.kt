@@ -1,5 +1,6 @@
 package dev.yesandbox.ytmvault.di
 
+import dev.yesandbox.ytmvault.analytics.PeriodicReportGenerator
 import dev.yesandbox.ytmvault.automation.AutomationRuleStore
 import dev.yesandbox.ytmvault.automation.BackgroundAutomationRunner
 import dev.yesandbox.ytmvault.automation.InMemoryAutomationRuleStore
@@ -56,6 +57,7 @@ val appModule: Module =
                 lyricsProvider = getOrNull<LyricsProvider>(),
                 automationRuleStore = getOrNull<AutomationRuleStore>() ?: InMemoryAutomationRuleStore(),
                 automationRunner = getOrNull<BackgroundAutomationRunner>(),
+                periodicReportGenerator = getOrNull<PeriodicReportGenerator>(),
             )
         }
     }

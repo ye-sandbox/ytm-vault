@@ -4,12 +4,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import dev.yesandbox.ytmvault.analytics.DesktopPeriodicReportScheduler
+import dev.yesandbox.ytmvault.analytics.PeriodicReportGenerator
 import dev.yesandbox.ytmvault.di.appModule
 import dev.yesandbox.ytmvault.di.desktopPlatformModule
 import dev.yesandbox.ytmvault.di.sharedModule
 import dev.yesandbox.ytmvault.diagnostics.DiagnosticEventInput
 import dev.yesandbox.ytmvault.diagnostics.DiagnosticLogger
 import dev.yesandbox.ytmvault.diagnostics.DiagnosticStage
+import kotlinx.coroutines.CoroutineScope
 import org.koin.core.context.GlobalContext
 import org.koin.core.context.startKoin
 
@@ -26,6 +29,10 @@ fun main() {
             )
         }
         installUncaughtCrashLogger()
+        val koin = GlobalContext.get()
+        koin.getOrNull<PeriodicReportGenerator>()?.let { generator ->
+            DesktopPeriodicReportScheduler(generator).start(koin.get<CoroutineScope>())
+        }
     }
     application {
         Window(

@@ -4,12 +4,16 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import dev.yesandbox.ytmvault.analytics.PeriodicReportWorkScheduler
+import dev.yesandbox.ytmvault.analytics.PeriodicReportWorker
 import dev.yesandbox.ytmvault.di.androidPlatformModule
 import dev.yesandbox.ytmvault.di.appModule
 import dev.yesandbox.ytmvault.di.sharedModule
 import dev.yesandbox.ytmvault.diagnostics.DiagnosticEventInput
 import dev.yesandbox.ytmvault.diagnostics.DiagnosticLogger
 import dev.yesandbox.ytmvault.diagnostics.DiagnosticStage
+import dev.yesandbox.ytmvault.domain.InsightsSourceFilter
+import dev.yesandbox.ytmvault.ui.VaultDestination
 import org.koin.core.context.GlobalContext
 import org.koin.core.context.startKoin
 
@@ -29,9 +33,21 @@ class MainActivity : ComponentActivity() {
                 )
             }
             installUncaughtCrashLogger()
+            PeriodicReportWorkScheduler(applicationContext).schedulePeriodicCheck()
         }
+        val initialDestination =
+            intent
+                ?.getStringExtra(PeriodicReportWorker.EXTRA_DESTINATION)
+                ?.let { name -> VaultDestination.entries.firstOrNull { it.name == name } }
+        val initialSourceFilter =
+            intent
+                ?.getStringExtra(PeriodicReportWorker.EXTRA_SOURCE_FILTER)
+                ?.let { name -> InsightsSourceFilter.entries.firstOrNull { it.name == name } }
         setContent {
-            YtmVaultApp()
+            YtmVaultApp(
+                initialDestination = initialDestination,
+                initialSourceFilter = initialSourceFilter,
+            )
         }
     }
 

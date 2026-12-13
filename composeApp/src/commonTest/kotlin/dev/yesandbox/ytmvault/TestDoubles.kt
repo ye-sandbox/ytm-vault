@@ -12,6 +12,8 @@ import dev.yesandbox.ytmvault.domain.ListeningEvent
 import dev.yesandbox.ytmvault.domain.ListeningSummary
 import dev.yesandbox.ytmvault.domain.ListeningTimestamp
 import dev.yesandbox.ytmvault.domain.PendingScrobble
+import dev.yesandbox.ytmvault.domain.PeriodicReport
+import dev.yesandbox.ytmvault.domain.PeriodicReportType
 import dev.yesandbox.ytmvault.domain.Playlist
 import dev.yesandbox.ytmvault.domain.PlaylistItem
 import dev.yesandbox.ytmvault.domain.RemoteAccountPlaylist
@@ -176,6 +178,7 @@ internal class InMemoryVaultRepository : VaultRepository {
     val downloadJobs = mutableListOf<DownloadJob>()
     val listeningEvents = mutableListOf<ListeningEvent>()
     val trackLyrics = mutableMapOf<String, TrackLyrics>()
+    val periodicReports = mutableListOf<PeriodicReport>()
 
     override suspend fun getPlaylistById(id: String): Playlist? = playlists.firstOrNull { it.id == id }
 
@@ -646,5 +649,46 @@ internal class InMemoryVaultRepository : VaultRepository {
 
     override suspend fun deleteTrackLyrics(videoId: String) {
         trackLyrics.remove(videoId)
+    }
+
+    override suspend fun savePeriodicReport(report: PeriodicReport) {
+        periodicReports.removeAll {
+            it.reportType == report.reportType &&
+                it.sourceFilter == report.sourceFilter &&
+                it.periodStart == report.periodStart &&
+                it.periodEnd == report.periodEnd
+        }
+        periodicReports += report
+    }
+
+    override suspend fun listPeriodicReports(limit: Int): ImmutableList<PeriodicReport> =
+        periodicReports.sortedByDescending { it.generatedAt }.take(limit).toImmutableList()
+
+    override suspend fun getPeriodicReportById(id: String): PeriodicReport? = periodicReports.find { it.id == id }
+
+    override suspend fun getLatestPeriodicReportByType(reportType: PeriodicReportType): PeriodicReport? =
+        periodicReports.filter { it.reportType == reportType }.maxByOrNull { it.periodEnd }
+
+    override suspend fun hasPeriodicReportForWindow(
+        reportType: PeriodicReportType,
+        sourceFilter: InsightsSourceFilter,
+        periodStart: String,
+        periodEnd: String,
+    ): Boolean =
+        periodicReports.any {
+            it.reportType == reportType &&
+                it.sourceFilter == sourceFilter &&
+                it.periodStart == periodStart &&
+                it.periodEnd == periodEnd
+        }
+
+    override suspend fun markPeriodicReportNotified(
+        id: String,
+        notifiedAtIso: String,
+    ) {
+        val idx = periodicReports.indexOfFirst { it.id == id }
+        if (idx >= 0) {
+            periodicReports[idx] = periodicReports[idx].copy(notifiedAt = notifiedAtIso)
+        }
     }
 }

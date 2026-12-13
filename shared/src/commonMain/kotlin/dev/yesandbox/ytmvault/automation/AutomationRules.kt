@@ -1,5 +1,6 @@
 package dev.yesandbox.ytmvault.automation
 
+import dev.yesandbox.ytmvault.domain.InsightsSourceFilter
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,6 +18,9 @@ data class AutomationRules(
     val silentAutoHeal: Boolean = true,
     val wifiOnly: Boolean = true,
     val batteryFriendly: Boolean = true,
+    val weeklyReportEnabled: Boolean = false,
+    val monthlyReportEnabled: Boolean = false,
+    val reportSourceFilter: InsightsSourceFilter = InsightsSourceFilter.ALL_SOURCES,
 )
 
 /**

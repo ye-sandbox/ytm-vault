@@ -373,6 +373,44 @@ data class ListeningFingerprint(
 )
 
 /**
+ * Cadence of an automated or on-demand periodic listening report.
+ */
+@Serializable
+enum class PeriodicReportType {
+    WEEKLY,
+    MONTHLY,
+}
+
+/**
+ * Serialized summary payload persisted in `periodic_reports.payload_json`.
+ */
+@Serializable
+data class PeriodicReportSummaryPayload(
+    val totalPlays: Long,
+    val uniqueArtists: Long,
+    val uniqueTracks: Long,
+    val totalDurationSec: Long,
+    val topArtistName: String? = null,
+    val topTrackTitle: String? = null,
+    val playsDeltaPercent: Double? = null,
+    val newArtistsCount: Long = 0L,
+)
+
+/**
+ * Persisted weekly or monthly listening report.
+ */
+data class PeriodicReport(
+    val id: String,
+    val reportType: PeriodicReportType,
+    val sourceFilter: InsightsSourceFilter,
+    val periodStart: String,
+    val periodEnd: String,
+    val summary: PeriodicReportSummaryPayload,
+    val generatedAt: String,
+    val notifiedAt: String? = null,
+)
+
+/**
  * Cached synchronized (LRC) and/or plain-text lyrics for a track.
  */
 @Serializable

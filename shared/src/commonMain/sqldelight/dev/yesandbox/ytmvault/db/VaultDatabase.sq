@@ -546,6 +546,52 @@ SELECT video_id, COALESCE(hd_cover_url, thumbnail_url) AS cover_url
 FROM tracks
 WHERE video_id IN ? AND (hd_cover_url IS NOT NULL OR thumbnail_url IS NOT NULL);
 
+CREATE TABLE periodic_reports (
+    id TEXT PRIMARY KEY NOT NULL,
+    report_type TEXT NOT NULL,
+    source_filter TEXT NOT NULL,
+    period_start TEXT NOT NULL,
+    period_end TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    generated_at TEXT NOT NULL,
+    notified_at TEXT,
+    UNIQUE(report_type, source_filter, period_start, period_end)
+);
+
+CREATE INDEX idx_periodic_reports_generated_at ON periodic_reports(generated_at DESC);
+
+upsertPeriodicReport:
+INSERT INTO periodic_reports(
+    id, report_type, source_filter, period_start, period_end, payload_json, generated_at, notified_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(report_type, source_filter, period_start, period_end) DO UPDATE SET
+    payload_json = excluded.payload_json,
+    generated_at = excluded.generated_at;
+
+selectPeriodicReports:
+SELECT * FROM periodic_reports
+ORDER BY generated_at DESC
+LIMIT ?;
+
+selectPeriodicReportById:
+SELECT * FROM periodic_reports
+WHERE id = ?;
+
+selectLatestPeriodicReportByType:
+SELECT * FROM periodic_reports
+WHERE report_type = ?
+ORDER BY period_end DESC
+LIMIT 1;
+
+selectPeriodicReportByWindow:
+SELECT * FROM periodic_reports
+WHERE report_type = ? AND source_filter = ? AND period_start = ? AND period_end = ?;
+
+markPeriodicReportNotified:
+UPDATE periodic_reports
+SET notified_at = ?
+WHERE id = ?;
+
 CREATE TABLE track_lyrics (
     video_id TEXT PRIMARY KEY NOT NULL,
     synced_lrc TEXT,

@@ -4,6 +4,8 @@ import androidx.compose.runtime.Immutable
 import dev.yesandbox.ytmvault.auth.YouTubeLoginResult
 import dev.yesandbox.ytmvault.automation.AutomationRules
 import dev.yesandbox.ytmvault.domain.InsightsSourceFilter
+import dev.yesandbox.ytmvault.domain.PeriodicReport
+import dev.yesandbox.ytmvault.domain.PeriodicReportType
 import dev.yesandbox.ytmvault.domain.Playlist
 import dev.yesandbox.ytmvault.domain.RemoteTrack
 import dev.yesandbox.ytmvault.domain.Track
@@ -139,6 +141,9 @@ data class SettingsScreenActions(
     val onCloseVaultAdvancedHub: () -> Unit = {},
     val onUpdateAutomationRules: (AutomationRules) -> Unit = {},
     val onRunAutomationNow: () -> Unit = {},
+    val onGeneratePeriodicReport: (PeriodicReportType) -> Unit = {},
+    val onOpenPeriodicReport: (PeriodicReport) -> Unit = {},
+    val onDismissReportBanner: () -> Unit = {},
     val onSyncPlaylist: (String) -> Unit = {},
     val onLoadAccountPlaylists: () -> Unit = {},
     val onSyncAccountPlaylists: (List<AccountPlaylistSelection>) -> Unit = {},

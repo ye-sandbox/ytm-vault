@@ -1,19 +1,28 @@
 package dev.yesandbox.ytmvault.catalog
 
 import dev.yesandbox.ytmvault.domain.ListeningEvent
+import dev.yesandbox.ytmvault.domain.ListeningEventSource
+import dev.yesandbox.ytmvault.repository.VaultRepository
+import dev.yesandbox.ytmvault.util.VaultIds
 import io.ktor.client.HttpClient
+import io.ktor.client.request.get
 import io.ktor.client.request.header
+import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
+import io.ktor.http.encodeURLPathPart
 import io.ktor.http.isSuccess
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlin.math.abs
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 /**
@@ -30,6 +39,24 @@ sealed interface ListenBrainzResult {
         val statusCode: Int,
         val message: String,
     ) : ListenBrainzResult
+}
+
+/**
+ * Outcome of importing recent listens from ListenBrainz (`GET /1/user/{username}/listens`).
+ */
+sealed interface ListenBrainzImportResult {
+    data class Imported(
+        val fetchedCount: Int,
+        val importedCount: Int,
+        val skippedCount: Int,
+    ) : ListenBrainzImportResult
+
+    data object InvalidUsername : ListenBrainzImportResult
+
+    data class HttpError(
+        val statusCode: Int,
+        val message: String,
+    ) : ListenBrainzImportResult
 }
 
 /**
@@ -158,10 +185,129 @@ class ListenBrainzScrobbleClient(
         }
     }
 
+    /**
+     * Imports recent listens from `GET /1/user/{username}/listens` into `listening_events`
+     * with `source = LISTENBRAINZ_IMPORT`, deduplicating against existing events by
+     * `(artist, track, timestamp window)`.
+     */
+    @Suppress("LongParameterList", "CyclomaticComplexMethod", "ReturnCount", "LongMethod")
+    suspend fun importRecentListens(
+        username: String,
+        repository: VaultRepository,
+        count: Int = DEFAULT_IMPORT_COUNT,
+        minTs: Long? = null,
+        maxTs: Long? = null,
+        dedupWindowSec: Long = DEFAULT_DEDUP_WINDOW_SEC,
+        nowProvider: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+    ): ListenBrainzImportResult {
+        val cleanUser = username.trim()
+        if (cleanUser.isEmpty()) return ListenBrainzImportResult.InvalidUsername
+        val token = tokenProvider()?.trim()?.takeIf { it.isNotEmpty() }
+        val response =
+            httpClient.get("$baseUrl/1/user/${cleanUser.encodeURLPathPart()}/listens") {
+                parameter("count", count.coerceIn(1, MAX_IMPORT_COUNT))
+                if (minTs != null) parameter("min_ts", minTs)
+                if (maxTs != null) parameter("max_ts", maxTs)
+                if (token != null) {
+                    header(HttpHeaders.Authorization, "Token $token")
+                }
+            }
+        if (!response.status.isSuccess()) {
+            return ListenBrainzImportResult.HttpError(
+                statusCode = response.status.value,
+                message = response.bodyAsText().take(MAX_ERROR_LENGTH),
+            )
+        }
+        val envelope = json.decodeFromString<ListenBrainzListensEnvelope>(response.bodyAsText())
+        val rawItems = envelope.payload.listens
+        if (rawItems.isEmpty()) {
+            return ListenBrainzImportResult.Imported(fetchedCount = 0, importedCount = 0, skippedCount = 0)
+        }
+
+        val nowMs = nowProvider()
+        val nowIso = Instant.fromEpochMilliseconds(nowMs).toString()
+        val parsed =
+            rawItems.mapNotNull { item ->
+                val ts = item.listenedAt ?: return@mapNotNull null
+                val artist = item.trackMetadata.artistName.trim()
+                val title = item.trackMetadata.trackName.trim()
+                if (artist.isEmpty() || title.isEmpty()) return@mapNotNull null
+                val durationSec =
+                    item.trackMetadata.additionalInfo
+                        ?.durationMs
+                        ?.takeIf { it > 0 }
+                        ?.div(MS_PER_SECOND)
+                val playedAtIso = Instant.fromEpochSeconds(ts).toString()
+                val mbid =
+                    item.trackMetadata.additionalInfo
+                        ?.recordingMbid
+                        ?.takeIf { it.isNotBlank() }
+                ts to
+                    ListeningEvent(
+                        id = VaultIds.newUuidV7(nowMs),
+                        videoId = null,
+                        trackTitle = title,
+                        artistName = artist,
+                        albumTitle = item.trackMetadata.releaseName?.takeIf { it.isNotBlank() },
+                        durationSec = durationSec,
+                        durationListenedSec = durationSec ?: DEFAULT_LISTEN_DURATION_SEC,
+                        mbid = mbid,
+                        source = ListeningEventSource.LISTENBRAINZ_IMPORT,
+                        playedAt = playedAtIso,
+                    )
+            }
+        if (parsed.isEmpty()) {
+            return ListenBrainzImportResult.Imported(
+                fetchedCount = rawItems.size,
+                importedCount = 0,
+                skippedCount = rawItems.size,
+            )
+        }
+
+        val minEpoch = parsed.minOf { it.first }
+        val maxEpoch = parsed.maxOf { it.first }
+        val windowFromIso = Instant.fromEpochSeconds(minEpoch).minus(dedupWindowSec.seconds).toString()
+        val windowToIso = Instant.fromEpochSeconds(maxEpoch).plus(dedupWindowSec.seconds).toString()
+        val existingByKey =
+            repository
+                .getListeningEventsBetween(fromIso = windowFromIso, toIso = windowToIso)
+                .mapNotNull { ev ->
+                    val epoch =
+                        runCatching { Instant.parse(ev.playedAt).epochSeconds }.getOrNull()
+                            ?: return@mapNotNull null
+                    (ev.artistName.trim().lowercase() to ev.trackTitle.trim().lowercase()) to epoch
+                }.groupBy(keySelector = { it.first }, valueTransform = { it.second })
+                .mapValues { it.value.toMutableList() }
+                .toMutableMap()
+
+        val toInsert = mutableListOf<ListeningEvent>()
+        for ((epoch, event) in parsed) {
+            val key = event.artistName.lowercase() to event.trackTitle.lowercase()
+            val epochs = existingByKey.getOrPut(key) { mutableListOf() }
+            val isDuplicate = epochs.any { existingEpoch -> abs(existingEpoch - epoch) <= dedupWindowSec }
+            if (!isDuplicate) {
+                epochs += epoch
+                toInsert += event
+            }
+        }
+
+        val inserted = repository.importListeningEventsBatch(toInsert, createdAtIso = nowIso)
+        val skipped = (rawItems.size - inserted).coerceAtLeast(0)
+        return ListenBrainzImportResult.Imported(
+            fetchedCount = rawItems.size,
+            importedCount = inserted,
+            skippedCount = skipped,
+        )
+    }
+
     companion object {
         const val DEFAULT_BASE_URL = "https://api.listenbrainz.org"
         private const val MS_PER_SECOND = 1000
         private const val MAX_ERROR_LENGTH = 200
+        private const val DEFAULT_IMPORT_COUNT = 100
+        private const val MAX_IMPORT_COUNT = 200
+        private const val DEFAULT_DEDUP_WINDOW_SEC = 120L
+        private const val DEFAULT_LISTEN_DURATION_SEC = 180
     }
 }
 
@@ -201,4 +347,14 @@ internal data class ListenBrainzAdditionalInfo(
     val isrc: String? = null,
     @SerialName("media_player")
     val mediaPlayer: String? = null,
+)
+
+@Serializable
+internal data class ListenBrainzListensEnvelope(
+    val payload: ListenBrainzListensPayload = ListenBrainzListensPayload(),
+)
+
+@Serializable
+internal data class ListenBrainzListensPayload(
+    val listens: List<ListenBrainzPayloadItem> = emptyList(),
 )

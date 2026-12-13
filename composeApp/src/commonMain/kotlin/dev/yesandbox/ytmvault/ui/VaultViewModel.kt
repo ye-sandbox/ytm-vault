@@ -2,6 +2,7 @@ package dev.yesandbox.ytmvault.ui
 
 import androidx.compose.runtime.Immutable
 import dev.yesandbox.ytmvault.analytics.LocalAnalyticsEngine
+import dev.yesandbox.ytmvault.analytics.PeriodicReportGenerator
 import dev.yesandbox.ytmvault.auth.AuthSessionVault
 import dev.yesandbox.ytmvault.auth.YouTubeLoginResult
 import dev.yesandbox.ytmvault.autoheal.AutoHealMatcher
@@ -28,6 +29,8 @@ import dev.yesandbox.ytmvault.domain.ListeningFingerprint
 import dev.yesandbox.ytmvault.domain.ListeningStreaks
 import dev.yesandbox.ytmvault.domain.ListeningSummary
 import dev.yesandbox.ytmvault.domain.PeriodDeltaMetrics
+import dev.yesandbox.ytmvault.domain.PeriodicReport
+import dev.yesandbox.ytmvault.domain.PeriodicReportType
 import dev.yesandbox.ytmvault.domain.Playlist
 import dev.yesandbox.ytmvault.domain.RemoteAccountPlaylist
 import dev.yesandbox.ytmvault.domain.RemoteStatus
@@ -67,6 +70,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlin.time.Clock
+import kotlin.time.Instant
 
 /**
  * Top-level navigation destinations for ytm-vault.
@@ -204,12 +208,15 @@ data class VaultUiState(
     val automationRules: AutomationRules = AutomationRules(),
     val isRunningAutomation: Boolean = false,
     val automationStatusMessage: String? = null,
+    val periodicReports: ImmutableList<PeriodicReport> = persistentListOf(),
+    val pendingReportBanner: PeriodicReport? = null,
+    val isGeneratingReport: Boolean = false,
 )
 
 /**
  * Coordinates repository queries, sync/download actions, and local analytics for the UI.
  */
-@Suppress("TooManyFunctions", "LongParameterList")
+@Suppress("TooManyFunctions", "LongParameterList", "LargeClass")
 class VaultViewModel(
     private val repository: VaultRepository,
     private val mediaProvider: YouTubeMediaProvider,
@@ -237,6 +244,7 @@ class VaultViewModel(
     private val lyricsProvider: LyricsProvider? = null,
     private val automationRuleStore: AutomationRuleStore = InMemoryAutomationRuleStore(),
     private val automationRunner: BackgroundAutomationRunner? = null,
+    private val periodicReportGenerator: PeriodicReportGenerator? = null,
 ) {
     private val _uiState = MutableStateFlow(VaultUiState(automationRules = automationRuleStore.load()))
     val uiState: StateFlow<VaultUiState> = _uiState.asStateFlow()
@@ -293,6 +301,7 @@ class VaultViewModel(
 
     init {
         refreshAll()
+        checkPeriodicReportsOnStartup()
         scope.launch {
             playerController.state
                 .map { it.currentItem }
@@ -701,6 +710,92 @@ class VaultViewModel(
     fun selectInsightsSourceFilter(filter: InsightsSourceFilter) {
         _uiState.update { it.copy(insightsSourceFilter = filter) }
         refreshInsights()
+    }
+
+    fun generatePeriodicReportNow(reportType: PeriodicReportType) {
+        val generator =
+            periodicReportGenerator
+                ?: PeriodicReportGenerator(
+                    repository = repository,
+                    analyticsEngine = analyticsEngine,
+                    ruleStore = automationRuleStore,
+                    lastFmScrobbleClient = lastFmScrobbleClient,
+                    nowProvider = nowProvider,
+                )
+        scope.launch {
+            _uiState.update { it.copy(isGeneratingReport = true) }
+            runCatching {
+                val report = generator.generateReportNow(reportType = reportType)
+                val reports = repository.listPeriodicReports()
+                _uiState.update {
+                    it.copy(
+                        isGeneratingReport = false,
+                        periodicReports = reports,
+                        pendingReportBanner = report,
+                    )
+                }
+            }.onFailure {
+                _uiState.update { it.copy(isGeneratingReport = false) }
+            }
+        }
+    }
+
+    fun openPeriodicReport(report: PeriodicReport) {
+        val targetPeriod =
+            when (report.reportType) {
+                PeriodicReportType.WEEKLY -> InsightsPeriod.LAST_7D
+                PeriodicReportType.MONTHLY -> InsightsPeriod.LAST_1M
+            }
+        _uiState.update {
+            it.copy(
+                selectedDestination = VaultDestination.INSIGHTS,
+                insightsPeriod = targetPeriod,
+                insightsSourceFilter = report.sourceFilter,
+                pendingReportBanner = null,
+                isVaultAdvancedHubOpen = false,
+            )
+        }
+        refreshInsights()
+        scope.launch {
+            val nowIso = Instant.fromEpochMilliseconds(nowProvider()).toString()
+            repository.markPeriodicReportNotified(report.id, nowIso)
+            _uiState.update { it.copy(periodicReports = repository.listPeriodicReports()) }
+        }
+    }
+
+    fun dismissReportBanner() {
+        val banner = _uiState.value.pendingReportBanner ?: return
+        _uiState.update { it.copy(pendingReportBanner = null) }
+        scope.launch {
+            val nowIso = Instant.fromEpochMilliseconds(nowProvider()).toString()
+            repository.markPeriodicReportNotified(banner.id, nowIso)
+            _uiState.update { it.copy(periodicReports = repository.listPeriodicReports()) }
+        }
+    }
+
+    private fun checkPeriodicReportsOnStartup() {
+        val generator =
+            periodicReportGenerator
+                ?: PeriodicReportGenerator(
+                    repository = repository,
+                    analyticsEngine = analyticsEngine,
+                    ruleStore = automationRuleStore,
+                    lastFmScrobbleClient = lastFmScrobbleClient,
+                    nowProvider = nowProvider,
+                )
+        scope.launch {
+            runCatching {
+                val generated = generator.checkAndGenerateDueReports()
+                val reports = repository.listPeriodicReports()
+                val banner = generated.firstOrNull() ?: reports.firstOrNull { it.notifiedAt == null }
+                _uiState.update {
+                    it.copy(
+                        periodicReports = reports,
+                        pendingReportBanner = banner,
+                    )
+                }
+            }
+        }
     }
 
     fun refreshInsights() {
