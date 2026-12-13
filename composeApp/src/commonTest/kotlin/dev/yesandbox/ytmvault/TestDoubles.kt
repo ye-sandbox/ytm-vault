@@ -17,6 +17,7 @@ import dev.yesandbox.ytmvault.domain.RemoteStatus
 import dev.yesandbox.ytmvault.domain.RemoteTrack
 import dev.yesandbox.ytmvault.domain.SyncMode
 import dev.yesandbox.ytmvault.domain.Track
+import dev.yesandbox.ytmvault.domain.TrackLyrics
 import dev.yesandbox.ytmvault.domain.TrackPlayStat
 import dev.yesandbox.ytmvault.domain.VaultHealthSummary
 import dev.yesandbox.ytmvault.domain.YouTubeMediaProvider
@@ -46,6 +47,7 @@ internal class FakeAudioPlayer : AudioPlayer {
         source: String,
         title: String,
         artist: String,
+        cacheKey: String?,
     ) {
         playedSources += source
         _state.value =
@@ -167,6 +169,7 @@ internal class InMemoryVaultRepository : VaultRepository {
     val tracks = mutableListOf<Track>()
     val downloadJobs = mutableListOf<DownloadJob>()
     val listeningEvents = mutableListOf<ListeningEvent>()
+    val trackLyrics = mutableMapOf<String, TrackLyrics>()
 
     override suspend fun getPlaylistById(id: String): Playlist? = playlists.firstOrNull { it.id == id }
 
@@ -310,6 +313,18 @@ internal class InMemoryVaultRepository : VaultRepository {
     }
 
     override suspend fun resetStuckRunningJobs(nowIso: String) = Unit
+
+    override suspend fun updateTrackDuration(
+        videoId: String,
+        durationSec: Int,
+        updatedAtIso: String,
+    ) {
+        if (durationSec <= 0) return
+        val index = tracks.indexOfFirst { it.videoId == videoId }
+        if (index >= 0 && tracks[index].durationSec <= 0) {
+            tracks[index] = tracks[index].copy(durationSec = durationSec, updatedAt = updatedAtIso)
+        }
+    }
 
     override suspend fun updateTrackLocalMedia(
         videoId: String,
@@ -468,4 +483,14 @@ internal class InMemoryVaultRepository : VaultRepository {
     ): ImmutableList<PendingScrobble> = persistentListOf()
 
     override suspend fun updateScrobbleOutboxStatus(update: ScrobbleOutboxUpdate) = Unit
+
+    override suspend fun getTrackLyrics(videoId: String): TrackLyrics? = trackLyrics[videoId]
+
+    override suspend fun upsertTrackLyrics(lyrics: TrackLyrics) {
+        trackLyrics[lyrics.videoId] = lyrics
+    }
+
+    override suspend fun deleteTrackLyrics(videoId: String) {
+        trackLyrics.remove(videoId)
+    }
 }

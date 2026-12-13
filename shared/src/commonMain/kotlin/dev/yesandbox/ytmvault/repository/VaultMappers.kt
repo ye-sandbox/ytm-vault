@@ -5,6 +5,7 @@ import dev.yesandbox.ytmvault.db.Playlist_items
 import dev.yesandbox.ytmvault.db.Playlists
 import dev.yesandbox.ytmvault.db.SelectTrackByFileSha256
 import dev.yesandbox.ytmvault.db.SelectTracksByPlaylistId
+import dev.yesandbox.ytmvault.db.Track_lyrics
 import dev.yesandbox.ytmvault.db.Tracks
 import dev.yesandbox.ytmvault.domain.DownloadJob
 import dev.yesandbox.ytmvault.domain.DownloadStatus
@@ -13,6 +14,7 @@ import dev.yesandbox.ytmvault.domain.PlaylistItem
 import dev.yesandbox.ytmvault.domain.RemoteStatus
 import dev.yesandbox.ytmvault.domain.SyncMode
 import dev.yesandbox.ytmvault.domain.Track
+import dev.yesandbox.ytmvault.domain.TrackLyrics
 import dev.yesandbox.ytmvault.domain.TrackOrigin
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
@@ -115,6 +117,17 @@ internal fun Download_jobs.toDomain(): DownloadJob =
         nextRetryAt = next_retry_at,
         createdAt = created_at,
         updatedAt = updated_at,
+    )
+
+internal fun Track_lyrics.toDomain(): TrackLyrics =
+    TrackLyrics(
+        videoId = video_id,
+        syncedLrc = synced_lrc,
+        plainLyrics = plain_lyrics,
+        source = source,
+        language = language,
+        isSynced = is_synced != 0L,
+        fetchedAt = fetched_at,
     )
 
 private fun decodeArtists(

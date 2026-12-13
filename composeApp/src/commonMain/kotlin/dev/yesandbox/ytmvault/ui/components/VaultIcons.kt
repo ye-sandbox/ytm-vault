@@ -51,6 +51,7 @@ enum class VaultIconGlyph {
     COPY,
     WIFI,
     BELL,
+    LYRICS,
 }
 
 @Composable
@@ -75,6 +76,7 @@ fun VaultIcon(
             VaultIconGlyph.VAULT -> drawVaultGlyph(tint, stroke, filled)
             VaultIconGlyph.EXPLORE -> drawExploreGlyph(tint, stroke, filled)
             VaultIconGlyph.QUEUE -> drawQueueGlyph(tint, stroke)
+            VaultIconGlyph.LYRICS -> drawLyricsGlyph(tint, stroke)
             VaultIconGlyph.INSIGHTS -> drawInsightsGlyph(tint, stroke, filled)
             VaultIconGlyph.SETTINGS -> drawSettingsGlyph(tint, stroke)
             VaultIconGlyph.PLAY -> drawPlayGlyph(tint)
@@ -143,6 +145,30 @@ private fun DrawScope.drawQueueGlyph(
     drawLine(color, Offset(w * 0.76f, h * 0.52f), Offset(w * 0.76f, h * 0.80f), stroke.width, StrokeCap.Round)
     drawLine(color, Offset(w * 0.66f, h * 0.70f), Offset(w * 0.76f, h * 0.80f), stroke.width, StrokeCap.Round)
     drawLine(color, Offset(w * 0.86f, h * 0.70f), Offset(w * 0.76f, h * 0.80f), stroke.width, StrokeCap.Round)
+}
+
+private fun DrawScope.drawLyricsGlyph(
+    color: Color,
+    stroke: Stroke,
+) {
+    val w = size.width
+    val h = size.height
+    drawRoundRect(
+        color = color,
+        topLeft = Offset(w * 0.16f, h * 0.18f),
+        size = Size(w * 0.68f, h * 0.56f),
+        cornerRadius = CornerRadius(w * 0.12f, h * 0.12f),
+        style = stroke,
+    )
+    drawLine(color, Offset(w * 0.30f, h * 0.38f), Offset(w * 0.70f, h * 0.38f), stroke.width, StrokeCap.Round)
+    drawLine(color, Offset(w * 0.30f, h * 0.54f), Offset(w * 0.56f, h * 0.54f), stroke.width, StrokeCap.Round)
+    val tail =
+        Path().apply {
+            moveTo(w * 0.30f, h * 0.74f)
+            lineTo(w * 0.24f, h * 0.86f)
+            lineTo(w * 0.44f, h * 0.74f)
+        }
+    drawPath(tail, color, style = stroke)
 }
 
 private fun DrawScope.drawInsightsGlyph(

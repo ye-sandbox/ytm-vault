@@ -8,11 +8,13 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -41,14 +44,29 @@ import dev.yesandbox.ytmvault.player.PlayerQueueItem
 import dev.yesandbox.ytmvault.player.PlayerUiState
 import dev.yesandbox.ytmvault.theme.LocalVaultThemeChromeConfig
 import dev.yesandbox.ytmvault.theme.VaultMotion
+import dev.yesandbox.ytmvault.theme.VaultRadii
 import dev.yesandbox.ytmvault.ui.FullPlayerActions
+import dev.yesandbox.ytmvault.ui.LyricsUiState
 import dev.yesandbox.ytmvault.ui.components.VaultIcon
 import dev.yesandbox.ytmvault.ui.components.VaultIconGlyph
 import dev.yesandbox.ytmvault.ui.components.VaultSecondaryButton
 import org.jetbrains.compose.resources.stringResource
 import ytm_vault.composeapp.generated.resources.Res
 import ytm_vault.composeapp.generated.resources.player_backend_unavailable
+import ytm_vault.composeapp.generated.resources.player_tab_lyrics
+import ytm_vault.composeapp.generated.resources.player_tab_queue
 import ytm_vault.composeapp.generated.resources.player_up_next_header
+
+private enum class CompactPlayerPane {
+    STAGE,
+    QUEUE,
+    LYRICS,
+}
+
+private enum class ExpandedRightPane {
+    QUEUE,
+    LYRICS,
+}
 
 private val CompactWidthThreshold = 720.dp
 
@@ -78,6 +96,7 @@ fun FullPlayerSheet(
     playerState: PlayerUiState,
     actions: FullPlayerActions,
     modifier: Modifier = Modifier,
+    lyricsState: LyricsUiState = LyricsUiState(),
     onClose: () -> Unit = actions.onClose,
     errorMessage: String? = playerState.errorMessage,
     isBackendAvailable: Boolean = playerState.isBackendAvailable,
@@ -127,6 +146,7 @@ fun FullPlayerSheet(
                     ExpandedFullPlayerLayout(
                         active = active,
                         playerState = playerState,
+                        lyricsState = lyricsState,
                         actions = actions,
                         resolvedError = resolvedError,
                         artworkSize = (maxHeight * 0.40f).coerceIn(220.dp, 280.dp),
@@ -137,6 +157,7 @@ fun FullPlayerSheet(
                     CompactFullPlayerLayout(
                         active = active,
                         playerState = playerState,
+                        lyricsState = lyricsState,
                         actions = actions,
                         resolvedError = resolvedError,
                         viewportHeight = maxHeight,
@@ -153,6 +174,7 @@ fun FullPlayerSheet(
 private fun CompactFullPlayerLayout(
     active: PlayerQueueItem,
     playerState: PlayerUiState,
+    lyricsState: LyricsUiState,
     actions: FullPlayerActions,
     resolvedError: String?,
     viewportHeight: Dp,
@@ -160,7 +182,7 @@ private fun CompactFullPlayerLayout(
     reducedMotion: Boolean,
 ) {
     val isShortViewport = viewportHeight < 680.dp
-    var queueExpanded by rememberSaveable { mutableStateOf(false) }
+    var activePane by rememberSaveable { mutableStateOf(CompactPlayerPane.STAGE) }
     val artworkSize =
         when {
             isShortViewport -> (viewportHeight * 0.26f).coerceIn(148.dp, 220.dp)
@@ -176,63 +198,99 @@ private fun CompactFullPlayerLayout(
             active = active,
             onClose = onClose,
             reducedMotion = reducedMotion,
-            trailingAction =
-                if (playerState.queue.isNotEmpty() && (isShortViewport || queueExpanded)) {
-                    {
+            trailingAction = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    LyricsToggleChip(
+                        expanded = activePane == CompactPlayerPane.LYRICS,
+                        onToggle = {
+                            activePane =
+                                if (activePane == CompactPlayerPane.LYRICS) {
+                                    CompactPlayerPane.STAGE
+                                } else {
+                                    CompactPlayerPane.LYRICS
+                                }
+                        },
+                    )
+                    if (playerState.queue.isNotEmpty() && (isShortViewport || activePane == CompactPlayerPane.QUEUE)) {
                         QueueToggleChip(
                             queueSize = playerState.queue.size,
-                            expanded = queueExpanded,
-                            onToggle = { queueExpanded = !queueExpanded },
+                            expanded = activePane == CompactPlayerPane.QUEUE,
+                            onToggle = {
+                                activePane =
+                                    if (activePane == CompactPlayerPane.QUEUE) {
+                                        CompactPlayerPane.STAGE
+                                    } else {
+                                        CompactPlayerPane.QUEUE
+                                    }
+                            },
                         )
                     }
-                } else {
-                    null
-                },
+                }
+            },
         )
-        if (queueExpanded) {
-            Spacer(modifier = Modifier.height(10.dp))
-            UpNextQueuePanel(
-                playerState = playerState,
-                onSelectQueueIndex = { idx ->
-                    actions.onSelectQueueIndex(idx)
-                    queueExpanded = false
-                },
-                reducedMotion = reducedMotion,
-                modifier = Modifier.weight(1f),
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            PlayerTransportBar(playerState = playerState, actions = actions, reducedMotion = reducedMotion)
-        } else {
-            Spacer(modifier = Modifier.height(8.dp))
-            PlayerStageContent(
-                active = active,
-                playerState = playerState,
-                actions = actions,
-                resolvedError = resolvedError,
-                artworkSize = artworkSize,
-                reducedMotion = reducedMotion,
-                modifier = Modifier.widthIn(max = 520.dp),
-            )
-            if (playerState.queue.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(14.dp))
-                if (isShortViewport) {
-                    VaultSecondaryButton(
-                        onClick = { queueExpanded = true },
-                        modifier = Modifier.fillMaxWidth().testTag("player_expand_queue_button"),
-                    ) {
-                        VaultIcon(glyph = VaultIconGlyph.QUEUE, size = 18.dp)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(stringResource(Res.string.player_up_next_header, playerState.queue.size))
+        when (activePane) {
+            CompactPlayerPane.LYRICS -> {
+                Spacer(modifier = Modifier.height(10.dp))
+                LyricsPanel(
+                    lyricsState = lyricsState,
+                    positionMs = playerState.positionMs,
+                    onSeekTo = actions.onSeekTo,
+                    onRetry = actions.onRetryLyrics,
+                    reducedMotion = reducedMotion,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                PlayerTransportBar(playerState = playerState, actions = actions, reducedMotion = reducedMotion)
+            }
+            CompactPlayerPane.QUEUE -> {
+                Spacer(modifier = Modifier.height(10.dp))
+                UpNextQueuePanel(
+                    playerState = playerState,
+                    onSelectQueueIndex = { idx ->
+                        actions.onSelectQueueIndex(idx)
+                        activePane = CompactPlayerPane.STAGE
+                    },
+                    reducedMotion = reducedMotion,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                PlayerTransportBar(playerState = playerState, actions = actions, reducedMotion = reducedMotion)
+            }
+            CompactPlayerPane.STAGE -> {
+                Spacer(modifier = Modifier.height(8.dp))
+                PlayerStageContent(
+                    active = active,
+                    playerState = playerState,
+                    actions = actions,
+                    resolvedError = resolvedError,
+                    artworkSize = artworkSize,
+                    reducedMotion = reducedMotion,
+                    modifier = Modifier.widthIn(max = 520.dp),
+                )
+                if (playerState.queue.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(14.dp))
+                    if (isShortViewport) {
+                        VaultSecondaryButton(
+                            onClick = { activePane = CompactPlayerPane.QUEUE },
+                            modifier = Modifier.fillMaxWidth().testTag("player_expand_queue_button"),
+                        ) {
+                            VaultIcon(glyph = VaultIconGlyph.QUEUE, size = 18.dp)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(stringResource(Res.string.player_up_next_header, playerState.queue.size))
+                        }
+                    } else {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Spacer(modifier = Modifier.height(10.dp))
+                        UpNextQueuePanel(
+                            playerState = playerState,
+                            onSelectQueueIndex = actions.onSelectQueueIndex,
+                            reducedMotion = reducedMotion,
+                            modifier = Modifier.weight(1f),
+                        )
                     }
-                } else {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    Spacer(modifier = Modifier.height(10.dp))
-                    UpNextQueuePanel(
-                        playerState = playerState,
-                        onSelectQueueIndex = actions.onSelectQueueIndex,
-                        reducedMotion = reducedMotion,
-                        modifier = Modifier.weight(1f),
-                    )
                 }
             }
         }
@@ -243,6 +301,7 @@ private fun CompactFullPlayerLayout(
 private fun ExpandedFullPlayerLayout(
     active: PlayerQueueItem,
     playerState: PlayerUiState,
+    lyricsState: LyricsUiState,
     actions: FullPlayerActions,
     resolvedError: String?,
     artworkSize: Dp,
@@ -252,6 +311,7 @@ private fun ExpandedFullPlayerLayout(
     val chrome = LocalVaultThemeChromeConfig.current
     val dividerColor =
         if (chrome.highContrast) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.outlineVariant
+    var rightPane by rememberSaveable { mutableStateOf(ExpandedRightPane.QUEUE) }
     Row(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier.weight(0.55f).fillMaxHeight().padding(horizontal = 28.dp, vertical = 16.dp),
@@ -271,7 +331,7 @@ private fun ExpandedFullPlayerLayout(
             }
         }
         Box(modifier = Modifier.fillMaxHeight().width(chrome.borderWidth).background(dividerColor))
-        Box(
+        Column(
             modifier =
                 Modifier
                     .weight(0.45f)
@@ -279,11 +339,82 @@ private fun ExpandedFullPlayerLayout(
                     .background(MaterialTheme.colorScheme.surfaceContainer)
                     .padding(horizontal = 20.dp, vertical = 20.dp),
         ) {
-            UpNextQueuePanel(
-                playerState = playerState,
-                onSelectQueueIndex = actions.onSelectQueueIndex,
-                reducedMotion = reducedMotion,
-                modifier = Modifier.fillMaxSize(),
+            ExpandedRightPaneSwitcher(
+                selectedPane = rightPane,
+                onSelectPane = { rightPane = it },
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            when (rightPane) {
+                ExpandedRightPane.QUEUE ->
+                    UpNextQueuePanel(
+                        playerState = playerState,
+                        onSelectQueueIndex = actions.onSelectQueueIndex,
+                        reducedMotion = reducedMotion,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                    )
+                ExpandedRightPane.LYRICS ->
+                    LyricsPanel(
+                        lyricsState = lyricsState,
+                        positionMs = playerState.positionMs,
+                        onSeekTo = actions.onSeekTo,
+                        onRetry = actions.onRetryLyrics,
+                        reducedMotion = reducedMotion,
+                        showHeader = false,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                    )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExpandedRightPaneSwitcher(
+    selectedPane: ExpandedRightPane,
+    onSelectPane: (ExpandedRightPane) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ExpandedPaneTabButton(
+            label = stringResource(Res.string.player_tab_queue),
+            selected = selectedPane == ExpandedRightPane.QUEUE,
+            onClick = { onSelectPane(ExpandedRightPane.QUEUE) },
+            modifier = Modifier.weight(1f).testTag("player_tab_queue"),
+        )
+        ExpandedPaneTabButton(
+            label = stringResource(Res.string.player_tab_lyrics),
+            selected = selectedPane == ExpandedRightPane.LYRICS,
+            onClick = { onSelectPane(ExpandedRightPane.LYRICS) },
+            modifier = Modifier.weight(1f).testTag("player_tab_lyrics"),
+        )
+    }
+}
+
+@Composable
+private fun ExpandedPaneTabButton(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(VaultRadii.Small),
+        color =
+            if (selected) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            },
+        modifier = modifier.defaultMinSize(minHeight = 48.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

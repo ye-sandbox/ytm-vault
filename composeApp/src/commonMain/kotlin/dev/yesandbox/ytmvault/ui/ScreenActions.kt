@@ -62,6 +62,7 @@ data class FullPlayerActions(
     val onCycleRepeat: () -> Unit,
     val onToggleShuffle: () -> Unit,
     val onSelectQueueIndex: (Int) -> Unit,
+    val onRetryLyrics: () -> Unit = {},
 )
 
 /**

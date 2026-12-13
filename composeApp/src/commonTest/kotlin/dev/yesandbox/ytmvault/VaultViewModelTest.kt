@@ -16,7 +16,11 @@ import dev.yesandbox.ytmvault.domain.RemoteStatus
 import dev.yesandbox.ytmvault.domain.RemoteTrack
 import dev.yesandbox.ytmvault.domain.SyncMode
 import dev.yesandbox.ytmvault.domain.Track
+import dev.yesandbox.ytmvault.domain.TrackLyrics
 import dev.yesandbox.ytmvault.downloader.LazyDownloadQueue
+import dev.yesandbox.ytmvault.lyrics.LyricsLookupQuery
+import dev.yesandbox.ytmvault.lyrics.LyricsProvider
+import dev.yesandbox.ytmvault.lyrics.LyricsProviderResult
 import dev.yesandbox.ytmvault.player.PlayerController
 import dev.yesandbox.ytmvault.portability.VaultExportImport
 import dev.yesandbox.ytmvault.scrobbler.LastFmScrobbleClient
@@ -26,6 +30,7 @@ import dev.yesandbox.ytmvault.scrobbler.LastFmSessionVault
 import dev.yesandbox.ytmvault.sync.ImmutableSyncEngine
 import dev.yesandbox.ytmvault.ui.AccountPlaylistSelection
 import dev.yesandbox.ytmvault.ui.InsightsPeriod
+import dev.yesandbox.ytmvault.ui.LyricsLoadStatus
 import dev.yesandbox.ytmvault.ui.VaultDestination
 import dev.yesandbox.ytmvault.ui.VaultExportFormat
 import dev.yesandbox.ytmvault.ui.VaultViewModel
@@ -406,10 +411,87 @@ class VaultViewModelTest {
                 )
         }
 
+    @Test
+    fun lyricsOfflineFirstCacheFetchAndRetry() =
+        runTest {
+            val repo = createSeededRepository()
+            val mediaProvider = createFakeMediaProvider()
+            val testScope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
+            var fetchCalls = 0
+            var shouldFail = true
+            val fakeProvider =
+                object : LyricsProvider {
+                    override suspend fun fetchLyrics(query: LyricsLookupQuery): LyricsProviderResult {
+                        fetchCalls++
+                        if (shouldFail) {
+                            error("network timeout")
+                        }
+                        return LyricsProviderResult(
+                            syncedLrc = "[00:10.00]I'm giving you a night call",
+                            plainLyrics = "I'm giving you a night call",
+                            source = "LRCLIB",
+                        )
+                    }
+                }
+            val viewModel = createTestViewModel(repo, mediaProvider, testScope, lyricsProvider = fakeProvider)
+            advanceUntilIdle()
+
+            // Cache miss -> provider fails -> ERROR state
+            val track = repo.tracks.first()
+            viewModel.playVaultTracks(listOf(track), 0)
+            advanceUntilIdle()
+            assertEquals(LyricsLoadStatus.ERROR, viewModel.uiState.value.lyricsState.status)
+            assertEquals(1, fetchCalls)
+
+            // Retry succeeds -> LOADED and persisted to repository
+            shouldFail = false
+            viewModel.retryLyrics()
+            advanceUntilIdle()
+            val loadedState = viewModel.uiState.value.lyricsState
+            assertEquals(LyricsLoadStatus.LOADED, loadedState.status)
+            assertTrue(loadedState.isSynced)
+            assertEquals(1, loadedState.lines.size)
+            assertEquals(10_000L, loadedState.lines.first().timestampMs)
+            assertNotNull(repo.getTrackLyrics(track.videoId))
+            assertEquals(2, fetchCalls)
+
+            // Playing a second track that is already cached hits SQLite without calling provider
+            val cachedTrack =
+                track.copy(
+                    videoId = "vid-cached",
+                    title = "Cached Song",
+                )
+            repo.tracks += cachedTrack
+            repo.upsertTrackLyrics(
+                TrackLyrics(
+                    videoId = "vid-cached",
+                    syncedLrc = "[00:05.00]From SQLite cache",
+                    plainLyrics = "From SQLite cache",
+                    source = "LRCLIB",
+                    language = null,
+                    isSynced = true,
+                    fetchedAt = "2026-12-10T12:00:00Z",
+                ),
+            )
+            viewModel.playVaultTracks(listOf(cachedTrack), 0)
+            advanceUntilIdle()
+            assertEquals(2, fetchCalls)
+            assertEquals(LyricsLoadStatus.LOADED, viewModel.uiState.value.lyricsState.status)
+            assertEquals(
+                "From SQLite cache",
+                viewModel.uiState.value.lyricsState.lines
+                    .first()
+                    .text,
+            )
+
+            testScope.cancel()
+        }
+
     private fun createTestViewModel(
         repo: InMemoryVaultRepository,
         mediaProvider: FakeMediaProvider,
         scope: kotlinx.coroutines.CoroutineScope,
+        lyricsProvider: LyricsProvider? = null,
     ): VaultViewModel {
         val httpClient = HttpClient(MockEngine { respondOk("") })
         val blobStore = FakeVaultBlobStore()
@@ -438,6 +520,7 @@ class VaultViewModelTest {
             playerController = playerController,
             scope = scope,
             nowProvider = { Instant.parse("2026-12-10T12:00:00Z").toEpochMilliseconds() },
+            lyricsProvider = lyricsProvider,
         )
     }
 }

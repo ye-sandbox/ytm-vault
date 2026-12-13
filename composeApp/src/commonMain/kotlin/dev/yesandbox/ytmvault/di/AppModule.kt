@@ -2,6 +2,7 @@ package dev.yesandbox.ytmvault.di
 
 import dev.yesandbox.ytmvault.diagnostics.DiagnosticLogger
 import dev.yesandbox.ytmvault.diagnostics.NoOpDiagnosticLogger
+import dev.yesandbox.ytmvault.lyrics.LyricsProvider
 import dev.yesandbox.ytmvault.player.PlayerController
 import dev.yesandbox.ytmvault.ui.VaultViewModel
 import kotlinx.coroutines.CoroutineScope
@@ -45,6 +46,7 @@ val appModule: Module =
                 autoHealMatcher = get(),
                 diagnosticLogger = getOrNull<DiagnosticLogger>() ?: NoOpDiagnosticLogger,
                 diagnosticEnvironment = getOrNull(),
+                lyricsProvider = getOrNull<LyricsProvider>(),
             )
         }
     }

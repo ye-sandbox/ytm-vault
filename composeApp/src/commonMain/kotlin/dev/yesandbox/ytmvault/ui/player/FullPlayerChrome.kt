@@ -51,6 +51,8 @@ import ytm_vault.composeapp.generated.resources.player_badge_stream
 import ytm_vault.composeapp.generated.resources.player_close
 import ytm_vault.composeapp.generated.resources.player_nothing_playing_body
 import ytm_vault.composeapp.generated.resources.player_nothing_playing_title
+import ytm_vault.composeapp.generated.resources.player_toggle_lyrics_hide
+import ytm_vault.composeapp.generated.resources.player_toggle_lyrics_show
 import ytm_vault.composeapp.generated.resources.player_toggle_queue_hide
 import ytm_vault.composeapp.generated.resources.player_toggle_queue_show
 
@@ -214,6 +216,49 @@ internal fun QueueToggleChip(
                 text = queueSize.toString(),
                 style = MaterialTheme.typography.labelMedium,
                 color = if (expanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun LyricsToggleChip(
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val toggleDesc =
+        stringResource(
+            if (expanded) Res.string.player_toggle_lyrics_hide else Res.string.player_toggle_lyrics_show,
+        )
+    Surface(
+        onClick = onToggle,
+        shape = RoundedCornerShape(VaultRadii.Small),
+        color =
+            if (expanded) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            },
+        border =
+            BorderStroke(
+                LocalVaultThemeChromeConfig.current.borderWidth,
+                if (expanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+            ),
+        modifier =
+            modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .semantics { contentDescription = toggleDesc }
+                .testTag("player_toggle_lyrics"),
+    ) {
+        Box(
+            modifier = Modifier.padding(horizontal = 12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            VaultIcon(
+                glyph = VaultIconGlyph.LYRICS,
+                size = 18.dp,
+                tint = if (expanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

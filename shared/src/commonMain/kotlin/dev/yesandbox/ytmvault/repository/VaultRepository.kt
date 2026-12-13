@@ -20,6 +20,7 @@ import dev.yesandbox.ytmvault.domain.RemoteTrack
 import dev.yesandbox.ytmvault.domain.ScrobbleOutboxStatus
 import dev.yesandbox.ytmvault.domain.SyncMode
 import dev.yesandbox.ytmvault.domain.Track
+import dev.yesandbox.ytmvault.domain.TrackLyrics
 import dev.yesandbox.ytmvault.domain.TrackOrigin
 import dev.yesandbox.ytmvault.domain.TrackPlayStat
 import dev.yesandbox.ytmvault.domain.VaultHealthSummary
@@ -173,6 +174,12 @@ interface VaultRepository {
         updatedAtIso: String,
     )
 
+    suspend fun updateTrackDuration(
+        videoId: String,
+        durationSec: Int,
+        updatedAtIso: String,
+    )
+
     suspend fun listAllPlaylists(): ImmutableList<Playlist>
 
     suspend fun listAllTracks(): ImmutableList<Track>
@@ -233,6 +240,12 @@ interface VaultRepository {
     ): ImmutableList<PendingScrobble>
 
     suspend fun updateScrobbleOutboxStatus(update: ScrobbleOutboxUpdate)
+
+    suspend fun getTrackLyrics(videoId: String): TrackLyrics?
+
+    suspend fun upsertTrackLyrics(lyrics: TrackLyrics)
+
+    suspend fun deleteTrackLyrics(videoId: String)
 }
 
 /**
@@ -522,6 +535,21 @@ class SqlDelightVaultRepository(
         }
     }
 
+    override suspend fun updateTrackDuration(
+        videoId: String,
+        durationSec: Int,
+        updatedAtIso: String,
+    ) {
+        if (durationSec <= 0) return
+        session.writeImmediate {
+            updateTrackDuration(
+                duration_sec = durationSec.toLong(),
+                updated_at = updatedAtIso,
+                video_id = videoId,
+            )
+        }
+    }
+
     override suspend fun listAllPlaylists(): ImmutableList<Playlist> =
         queries
             .selectAllPlaylists()
@@ -720,6 +748,32 @@ class SqlDelightVaultRepository(
                 updated_at = update.updatedAtIso,
                 id = update.outboxId,
             )
+        }
+    }
+
+    override suspend fun getTrackLyrics(videoId: String): TrackLyrics? =
+        queries
+            .selectTrackLyricsByVideoId(videoId)
+            .executeAsOneOrNull()
+            ?.toDomain()
+
+    override suspend fun upsertTrackLyrics(lyrics: TrackLyrics) {
+        session.writeImmediate {
+            upsertTrackLyrics(
+                video_id = lyrics.videoId,
+                synced_lrc = lyrics.syncedLrc,
+                plain_lyrics = lyrics.plainLyrics,
+                source = lyrics.source,
+                language = lyrics.language,
+                is_synced = if (lyrics.isSynced) 1L else 0L,
+                fetched_at = lyrics.fetchedAt,
+            )
+        }
+    }
+
+    override suspend fun deleteTrackLyrics(videoId: String) {
+        session.writeImmediate {
+            deleteTrackLyricsByVideoId(videoId)
         }
     }
 

@@ -29,6 +29,8 @@ import dev.yesandbox.ytmvault.domain.TrackPlayStat
 import dev.yesandbox.ytmvault.domain.VaultHealthSummary
 import dev.yesandbox.ytmvault.domain.YouTubeMediaProvider
 import dev.yesandbox.ytmvault.downloader.LazyDownloadQueue
+import dev.yesandbox.ytmvault.lyrics.LyricLine
+import dev.yesandbox.ytmvault.lyrics.LyricsProvider
 import dev.yesandbox.ytmvault.peersync.PeerPairingUri
 import dev.yesandbox.ytmvault.peersync.PeerSyncServerHandler
 import dev.yesandbox.ytmvault.peersync.PlatformPeerSyncServer
@@ -51,6 +53,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlin.time.Clock
@@ -83,6 +87,30 @@ enum class InsightsPeriod(
     LAST_1Y("1y", 365),
     OVERALL("overall", null),
 }
+
+/**
+ * Loading lifecycle for track lyrics.
+ */
+enum class LyricsLoadStatus {
+    IDLE,
+    LOADING,
+    LOADED,
+    NOT_FOUND,
+    ERROR,
+}
+
+/**
+ * Immutable UI state for synchronized or plain-text lyrics of the active track.
+ */
+@Immutable
+data class LyricsUiState(
+    val videoId: String? = null,
+    val status: LyricsLoadStatus = LyricsLoadStatus.IDLE,
+    val lines: ImmutableList<LyricLine> = persistentListOf(),
+    val isSynced: Boolean = false,
+    val source: String? = null,
+    val errorMessage: String? = null,
+)
 
 /**
  * Immutable UI state for the entire ytm-vault shell.
@@ -148,6 +176,7 @@ data class VaultUiState(
     val listeningClock: ListeningClock = ListeningClock(persistentListOf(), persistentListOf(), null, null),
     val diagnosticEntryCount: Int = 0,
     val diagnosticsStatusMessage: String? = null,
+    val lyricsState: LyricsUiState = LyricsUiState(),
 )
 
 /**
@@ -177,6 +206,7 @@ class VaultViewModel(
     private val autoHealMatcher: AutoHealMatcher? = null,
     private val diagnosticLogger: DiagnosticLogger = NoOpDiagnosticLogger,
     private val diagnosticEnvironment: DiagnosticEnvironment? = null,
+    private val lyricsProvider: LyricsProvider? = null,
 ) {
     private val _uiState = MutableStateFlow(VaultUiState())
     val uiState: StateFlow<VaultUiState> = _uiState.asStateFlow()
@@ -201,8 +231,33 @@ class VaultViewModel(
             diagnosticLogger = diagnosticLogger,
         )
 
+    private val lyricsCoordinator =
+        VaultLyricsCoordinator(
+            uiState = _uiState,
+            repository = repository,
+            lyricsProvider = lyricsProvider,
+            scope = scope,
+            nowProvider = nowProvider,
+            diagnosticLogger = diagnosticLogger,
+        )
+
     init {
         refreshAll()
+        scope.launch {
+            playerController.state
+                .map { it.currentItem }
+                .distinctUntilChangedBy { it?.videoId }
+                .collect { item ->
+                    lyricsCoordinator.loadLyricsForItem(item)
+                }
+        }
+    }
+
+    fun retryLyrics() {
+        lyricsCoordinator.loadLyricsForItem(
+            item = playerController.state.value.currentItem,
+            forceRefresh = true,
+        )
     }
 
     fun selectDestination(destination: VaultDestination) {

@@ -258,3 +258,17 @@ data class ListeningClock(
     val peakHour: Int?,
     val peakWeekday: Int?,
 )
+
+/**
+ * Cached synchronized (LRC) and/or plain-text lyrics for a track.
+ */
+@Serializable
+data class TrackLyrics(
+    val videoId: String,
+    val syncedLrc: String?,
+    val plainLyrics: String?,
+    val source: String,
+    val language: String?,
+    val isSynced: Boolean,
+    val fetchedAt: String,
+)

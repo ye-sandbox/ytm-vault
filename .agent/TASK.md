@@ -7,7 +7,12 @@
 
 ## Active Task
 
-- (All planned roadmap tasks completed. Awaiting new roadmap items or `[99.1]` release tagging upon explicit human request.)
+### `[10.1]` Multi-Source Metadata & Catalog Enrichment Pipeline
+> Status: Planned (awaiting explicit approval to begin implementation)
+
+- [ ] Separate `CatalogProvider` (metadata/playlists/ISRC) from `AudioSourceProvider` (playable streams)
+- [ ] Add enrichment clients (`DeezerPublicCatalogClient`, `MusicBrainzEnricher`, `CoverArtArchiveClient`, optional `ListenBrainzScrobbleClient`) and Spotify OAuth2 PKCE playlist importer resolved via `AutoHealMatcher` + `YouTubeMediaProvider`
+- [ ] Persist enriched album/year/genre/ISRC/HD cover metadata in SQLite and embed into `/vault/audio/` via `AudioMetadataTagger`
 
 ---
 
@@ -26,12 +31,16 @@
 | [06.1] | Last.fm Scrobbler, History Importer & Local Analytics Engine | `46ea755` | 2026-12-10 |
 | [07.1] | Backend & ViewModel Readiness for New UI | `HEAD` | 2026-12-10 |
 | [08.1] | Local Diagnostics JSONL Ring Buffer, Error Capture & Settings Export | `HEAD` | 2026-12-13 |
+| [09.1] | Spotify-Style Synchronized Lyrics (`LRCLIB` + SQLite Cache + Player UI) | `HEAD` | 2026-12-13 |
 
 ---
 
 ## Backlog (Upcoming, in priority order)
 
-- (Empty — all planned roadmap epics are active or completed.)
+- **`[11.1]` Player-First UI/UX Simplification & Automation Hub:**
+  - Simplify primary navigation to a standard music-player layout (`Library`, `Explore`, `Insights`) and remove technical badges (`X/Y OFFLINE`, raw queue status) from the default chrome.
+  - Consolidate technical/vault features (`Queue`, `Sync`, `Wi-Fi P2P`, `Portability`, `Vault Health`, `Diagnostics`) into a dedicated `Vault & Advanced` hub inside Settings/top menu.
+  - Add background automation rules (`Auto-Sync`, `Auto-Download`, `Auto-Enrich Metadata & Lyrics`, `Silent Auto-Heal`) with Wi-Fi-only / battery-friendly defaults.
 
 ---
 

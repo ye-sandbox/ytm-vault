@@ -90,6 +90,7 @@ private fun buildShellActions(
                     val queue = viewModel.playerState.value.queue
                     viewModel.playerController.playQueue(queue, startIndex = index)
                 },
+                onRetryLyrics = viewModel::retryLyrics,
             ),
         vault = buildVaultActions(viewModel),
         queue =
@@ -204,6 +205,7 @@ internal fun VaultShellScreen(
             FullPlayerSheet(
                 playerState = playerState,
                 actions = actions.fullPlayer,
+                lyricsState = uiState.lyricsState,
             )
         }
     }

@@ -8,8 +8,13 @@ import dev.yesandbox.ytmvault.diagnostics.NoOpDiagnosticLogger
 import dev.yesandbox.ytmvault.domain.YouTubeMediaProvider
 import dev.yesandbox.ytmvault.downloader.AudioMetadataTagger
 import dev.yesandbox.ytmvault.downloader.LazyDownloadQueue
+import dev.yesandbox.ytmvault.downloader.NoOpStreamMediaCache
+import dev.yesandbox.ytmvault.downloader.StreamMediaCache
+import dev.yesandbox.ytmvault.lyrics.LrclibClient
+import dev.yesandbox.ytmvault.lyrics.LyricsProvider
 import dev.yesandbox.ytmvault.media.InnerTubeClient
 import dev.yesandbox.ytmvault.media.InnerTubeYouTubeMediaProvider
+import dev.yesandbox.ytmvault.media.StreamCache
 import dev.yesandbox.ytmvault.peersync.PeerSyncServerHandler
 import dev.yesandbox.ytmvault.peersync.PlatformPeerSyncServer
 import dev.yesandbox.ytmvault.peersync.WifiPeerSyncClient
@@ -66,10 +71,12 @@ val sharedModule: Module =
         single { createSharedHttpClient() }
         single { AuthSessionVault(store = get()) }
         single { InnerTubeClient(httpClient = get(), authSessionVault = get(), json = get()) }
+        single { StreamCache() }
         single<YouTubeMediaProvider> {
             InnerTubeYouTubeMediaProvider(
                 innerTubeClient = get(),
                 fallbackResolver = getOrNull(),
+                streamCache = get(),
             )
         }
         single<VaultRepository> { SqlDelightVaultRepository(session = get(), json = get()) }
@@ -86,6 +93,8 @@ val sharedModule: Module =
                 autoHealMatcher = get(),
                 tagger = get(),
                 diagnosticLogger = getOrNull<DiagnosticLogger>() ?: NoOpDiagnosticLogger,
+                streamMediaCache = getOrNull<StreamMediaCache>() ?: NoOpStreamMediaCache,
+                streamCache = get(),
             )
         }
         single {
@@ -122,4 +131,5 @@ val sharedModule: Module =
             )
         }
         single { LocalAnalyticsEngine(repository = get()) }
+        single<LyricsProvider> { LrclibClient(httpClient = get(), json = get()) }
     }
