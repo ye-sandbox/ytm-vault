@@ -3,6 +3,7 @@ package dev.yesandbox.ytmvault.di
 import android.content.Context
 import dev.yesandbox.ytmvault.auth.AuthSessionStore
 import dev.yesandbox.ytmvault.auth.PlatformAuthSessionStore
+import dev.yesandbox.ytmvault.automation.AutomationRuleStore
 import dev.yesandbox.ytmvault.db.VaultDatabaseDriverFactory
 import dev.yesandbox.ytmvault.db.VaultDatabaseSession
 import dev.yesandbox.ytmvault.db.openVaultDatabaseSession
@@ -18,10 +19,15 @@ import dev.yesandbox.ytmvault.player.AndroidStreamMediaCache
 import dev.yesandbox.ytmvault.player.AudioPlayer
 import dev.yesandbox.ytmvault.portability.PlatformVaultBlobStore
 import dev.yesandbox.ytmvault.portability.VaultBlobStore
+import dev.yesandbox.ytmvault.preferences.FileAutomationRuleStore
+import dev.yesandbox.ytmvault.preferences.FileVaultUserPreferencesStore
+import dev.yesandbox.ytmvault.preferences.VaultUserPreferencesStore
 import dev.yesandbox.ytmvault.scrobbler.LastFmSessionStore
 import dev.yesandbox.ytmvault.scrobbler.ListenBrainzSessionStore
 import dev.yesandbox.ytmvault.scrobbler.PlatformLastFmSessionStore
 import dev.yesandbox.ytmvault.scrobbler.PlatformListenBrainzSessionStore
+import dev.yesandbox.ytmvault.theme.FileVaultThemePreferencesStore
+import dev.yesandbox.ytmvault.theme.VaultThemePreferencesStore
 import org.koin.core.module.Module
 import org.koin.dsl.module
 import java.io.File
@@ -74,4 +80,7 @@ fun androidPlatformModule(context: Context): Module =
         single<DiagnosticLogger> {
             FileDiagnosticLogger(context = get())
         }
+        single<VaultThemePreferencesStore> { FileVaultThemePreferencesStore(context = get()) }
+        single<VaultUserPreferencesStore> { FileVaultUserPreferencesStore(context = get()) }
+        single<AutomationRuleStore> { FileAutomationRuleStore(context = get()) }
     }

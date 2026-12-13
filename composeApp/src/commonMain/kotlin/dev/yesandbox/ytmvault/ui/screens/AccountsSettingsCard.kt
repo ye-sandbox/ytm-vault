@@ -1,6 +1,8 @@
 package dev.yesandbox.ytmvault.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,6 +12,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,6 +36,9 @@ import dev.yesandbox.ytmvault.ui.components.VaultSecondaryButton
 import dev.yesandbox.ytmvault.ui.components.VaultStatusBadge
 import org.jetbrains.compose.resources.stringResource
 import ytm_vault.composeapp.generated.resources.Res
+import ytm_vault.composeapp.generated.resources.settings_accounts_advanced_toggle
+import ytm_vault.composeapp.generated.resources.settings_accounts_configure
+import ytm_vault.composeapp.generated.resources.settings_accounts_hide_setup
 import ytm_vault.composeapp.generated.resources.settings_lastfm_connected_pill
 import ytm_vault.composeapp.generated.resources.settings_lastfm_disconnect
 import ytm_vault.composeapp.generated.resources.settings_lastfm_disconnected_pill
@@ -141,6 +147,8 @@ fun LastFmAccountSettingsCard(
     var apiSecret by rememberSaveable { mutableStateOf("") }
     var importUsername by rememberSaveable { mutableStateOf("") }
     var copiedUrl by rememberSaveable { mutableStateOf(false) }
+    var showSetup by rememberSaveable { mutableStateOf(false) }
+    var showAdvancedTools by rememberSaveable { mutableStateOf(false) }
 
     VaultCard(modifier = modifier.fillMaxWidth().testTag("lastfm_account_card"), contentPadding = 16.dp) {
         Row(
@@ -183,34 +191,43 @@ fun LastFmAccountSettingsCard(
 
         Spacer(modifier = Modifier.height(12.dp))
         if (!uiState.isLastFmConnected) {
-            LastFmDisconnectedFlow(
-                apiKey = apiKey,
-                apiSecret = apiSecret,
-                onApiKeyChange = { apiKey = it },
-                onApiSecretChange = { apiSecret = it },
-                approvalUrl = uiState.lastFmAuthApprovalUrl,
-                pendingToken = uiState.pendingLastFmAuthToken,
-                isBusy = uiState.isLastFmBusy,
-                copiedUrl = copiedUrl,
-                onCopiedUrl = { copiedUrl = true },
-                onBeginAuth = {
-                    copiedUrl = false
-                    actions.onBeginLastFmAuth(apiKey, apiSecret)
-                },
-                onCompleteAuth = { tok -> actions.onCompleteLastFmAuth(apiKey, apiSecret, tok) },
-            )
+            val isSetupVisible = showSetup || uiState.lastFmAuthApprovalUrl != null
+            VaultSecondaryButton(
+                onClick = { showSetup = !isSetupVisible },
+                modifier = Modifier.fillMaxWidth().testTag("lastfm_toggle_setup_btn"),
+            ) {
+                Text(
+                    stringResource(
+                        if (isSetupVisible) {
+                            Res.string.settings_accounts_hide_setup
+                        } else {
+                            Res.string.settings_accounts_configure
+                        },
+                    ),
+                )
+            }
+            AnimatedVisibility(visible = isSetupVisible) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    LastFmDisconnectedFlow(
+                        apiKey = apiKey,
+                        apiSecret = apiSecret,
+                        onApiKeyChange = { apiKey = it },
+                        onApiSecretChange = { apiSecret = it },
+                        approvalUrl = uiState.lastFmAuthApprovalUrl,
+                        pendingToken = uiState.pendingLastFmAuthToken,
+                        isBusy = uiState.isLastFmBusy,
+                        copiedUrl = copiedUrl,
+                        onCopiedUrl = { copiedUrl = true },
+                        onBeginAuth = {
+                            copiedUrl = false
+                            actions.onBeginLastFmAuth(apiKey, apiSecret)
+                        },
+                        onCompleteAuth = { tok -> actions.onCompleteLastFmAuth(apiKey, apiSecret, tok) },
+                    )
+                }
+            }
         } else {
-            OutlinedTextField(
-                value = importUsername,
-                onValueChange = { importUsername = it },
-                enabled = !uiState.isLastFmBusy,
-                label = { Text(stringResource(Res.string.settings_lastfm_import_user_label)) },
-                placeholder = { Text(stringResource(Res.string.settings_lastfm_import_user_placeholder)) },
-                singleLine = true,
-                shape = RoundedCornerShape(VaultRadii.Medium),
-                modifier = Modifier.fillMaxWidth().testTag("lastfm_import_username_input"),
-            )
-            Spacer(modifier = Modifier.height(10.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 VaultPrimaryButton(
                     onClick = actions.onFlushLastFmScrobbles,
@@ -218,23 +235,45 @@ fun LastFmAccountSettingsCard(
                     modifier = Modifier.weight(1f).testTag("lastfm_flush_btn"),
                 ) { Text(stringResource(Res.string.settings_lastfm_flush), maxLines = 1) }
                 VaultSecondaryButton(
-                    onClick = {
-                        actions.onImportLastFmHistory(
-                            importUsername.trim().ifBlank { null },
-                            null,
-                            3,
-                        )
-                    },
+                    onClick = actions.onDisconnectLastFm,
                     enabled = !uiState.isLastFmBusy,
-                    modifier = Modifier.weight(1f).testTag("lastfm_import_btn"),
-                ) { Text(stringResource(Res.string.settings_lastfm_import_history), maxLines = 1) }
+                    modifier = Modifier.weight(1f).testTag("lastfm_disconnect_btn"),
+                ) { Text(stringResource(Res.string.settings_lastfm_disconnect), maxLines = 1) }
             }
-            Spacer(modifier = Modifier.height(8.dp))
-            VaultSecondaryButton(
-                onClick = actions.onDisconnectLastFm,
-                enabled = !uiState.isLastFmBusy,
-                modifier = Modifier.fillMaxWidth().testTag("lastfm_disconnect_btn"),
-            ) { Text(stringResource(Res.string.settings_lastfm_disconnect)) }
+            Spacer(modifier = Modifier.height(4.dp))
+            TextButton(
+                onClick = { showAdvancedTools = !showAdvancedTools },
+                modifier = Modifier.testTag("lastfm_toggle_advanced_btn"),
+            ) {
+                Text(stringResource(Res.string.settings_accounts_advanced_toggle))
+            }
+            AnimatedVisibility(visible = showAdvancedTools) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    OutlinedTextField(
+                        value = importUsername,
+                        onValueChange = { importUsername = it },
+                        enabled = !uiState.isLastFmBusy,
+                        label = { Text(stringResource(Res.string.settings_lastfm_import_user_label)) },
+                        placeholder = { Text(stringResource(Res.string.settings_lastfm_import_user_placeholder)) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(VaultRadii.Medium),
+                        modifier = Modifier.fillMaxWidth().testTag("lastfm_import_username_input"),
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    VaultSecondaryButton(
+                        onClick = {
+                            actions.onImportLastFmHistory(
+                                importUsername.trim().ifBlank { null },
+                                null,
+                                3,
+                            )
+                        },
+                        enabled = !uiState.isLastFmBusy,
+                        modifier = Modifier.fillMaxWidth().testTag("lastfm_import_btn"),
+                    ) { Text(stringResource(Res.string.settings_lastfm_import_history), maxLines = 1) }
+                }
+            }
         }
 
         uiState.lastFmImportProgress?.let { p ->
@@ -273,6 +312,7 @@ fun ListenBrainzAccountSettingsCard(
     modifier: Modifier = Modifier,
 ) {
     var tokenInput by rememberSaveable { mutableStateOf("") }
+    var showSetup by rememberSaveable { mutableStateOf(false) }
 
     VaultCard(modifier = modifier.fillMaxWidth().testTag("listenbrainz_account_card"), contentPadding = 16.dp) {
         Row(
@@ -334,27 +374,46 @@ fun ListenBrainzAccountSettingsCard(
 
         Spacer(modifier = Modifier.height(12.dp))
         if (!uiState.isListenBrainzConnected) {
-            OutlinedTextField(
-                value = tokenInput,
-                onValueChange = { tokenInput = it },
-                enabled = !uiState.isListenBrainzBusy,
-                label = { Text(stringResource(Res.string.settings_listenbrainz_token_label)) },
-                placeholder = { Text(stringResource(Res.string.settings_listenbrainz_token_placeholder)) },
-                visualTransformation = PasswordVisualTransformation(),
-                singleLine = true,
-                shape = RoundedCornerShape(VaultRadii.Medium),
-                modifier = Modifier.fillMaxWidth().testTag("listenbrainz_token_input"),
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            VaultPrimaryButton(
-                onClick = {
-                    val toSave = tokenInput
-                    tokenInput = ""
-                    actions.onSaveListenBrainzToken(toSave)
-                },
-                enabled = !uiState.isListenBrainzBusy && tokenInput.isNotBlank(),
-                modifier = Modifier.fillMaxWidth().testTag("listenbrainz_save_btn"),
-            ) { Text(stringResource(Res.string.settings_listenbrainz_save)) }
+            VaultSecondaryButton(
+                onClick = { showSetup = !showSetup },
+                modifier = Modifier.fillMaxWidth().testTag("listenbrainz_toggle_setup_btn"),
+            ) {
+                Text(
+                    stringResource(
+                        if (showSetup) {
+                            Res.string.settings_accounts_hide_setup
+                        } else {
+                            Res.string.settings_accounts_configure
+                        },
+                    ),
+                )
+            }
+            AnimatedVisibility(visible = showSetup) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    OutlinedTextField(
+                        value = tokenInput,
+                        onValueChange = { tokenInput = it },
+                        enabled = !uiState.isListenBrainzBusy,
+                        label = { Text(stringResource(Res.string.settings_listenbrainz_token_label)) },
+                        placeholder = { Text(stringResource(Res.string.settings_listenbrainz_token_placeholder)) },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        shape = RoundedCornerShape(VaultRadii.Medium),
+                        modifier = Modifier.fillMaxWidth().testTag("listenbrainz_token_input"),
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    VaultPrimaryButton(
+                        onClick = {
+                            val toSave = tokenInput
+                            tokenInput = ""
+                            actions.onSaveListenBrainzToken(toSave)
+                        },
+                        enabled = !uiState.isListenBrainzBusy && tokenInput.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth().testTag("listenbrainz_save_btn"),
+                    ) { Text(stringResource(Res.string.settings_listenbrainz_save)) }
+                }
+            }
         } else {
             VaultSecondaryButton(
                 onClick = actions.onDisconnectListenBrainz,

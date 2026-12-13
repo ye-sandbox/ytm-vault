@@ -7,12 +7,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -27,12 +31,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.yesandbox.ytmvault.auth.YouTubeLoginDialog
-import dev.yesandbox.ytmvault.theme.VaultBrandAccent
-import dev.yesandbox.ytmvault.theme.VaultColorSchemeMode
-import dev.yesandbox.ytmvault.theme.VaultPalette
 import dev.yesandbox.ytmvault.theme.VaultThemePreferences
 import dev.yesandbox.ytmvault.ui.QueueScreenActions
 import dev.yesandbox.ytmvault.ui.SettingsScreenActions
+import dev.yesandbox.ytmvault.ui.VaultThemeActions
 import dev.yesandbox.ytmvault.ui.VaultUiState
 import dev.yesandbox.ytmvault.ui.components.VaultBadgeTone
 import dev.yesandbox.ytmvault.ui.components.VaultCard
@@ -41,8 +43,10 @@ import dev.yesandbox.ytmvault.ui.components.VaultIconGlyph
 import dev.yesandbox.ytmvault.ui.components.VaultPrimaryButton
 import dev.yesandbox.ytmvault.ui.components.VaultSecondaryButton
 import dev.yesandbox.ytmvault.ui.components.VaultStatusBadge
+import dev.yesandbox.ytmvault.ui.player.PlatformBackHandler
 import org.jetbrains.compose.resources.stringResource
 import ytm_vault.composeapp.generated.resources.Res
+import ytm_vault.composeapp.generated.resources.settings_back_to_categories
 import ytm_vault.composeapp.generated.resources.settings_maintenance_body
 import ytm_vault.composeapp.generated.resources.settings_maintenance_healing
 import ytm_vault.composeapp.generated.resources.settings_maintenance_pending_count
@@ -51,8 +55,9 @@ import ytm_vault.composeapp.generated.resources.settings_maintenance_title
 
 private val SettingsExpandedThreshold = 720.dp
 private val SettingsMaxGridWidth = 1120.dp
+private val SettingsMasterPaneWidth = 300.dp
 
-@Suppress("LongMethod", "LongParameterList")
+@Suppress("LongMethod")
 @Composable
 fun SettingsScreen(
     uiState: VaultUiState,
@@ -60,60 +65,15 @@ fun SettingsScreen(
     isExpandedLayout: Boolean,
     bottomPadding: Dp,
     actions: SettingsScreenActions,
-    onSetScheme: (VaultColorSchemeMode) -> Unit,
-    onSetPalette: (VaultPalette) -> Unit,
-    onSetAccent: (VaultBrandAccent) -> Unit,
-    onSetSolidSurfaces: (Boolean) -> Unit,
-    onSetHighContrast: (Boolean) -> Unit,
+    themeActions: VaultThemeActions,
     modifier: Modifier = Modifier,
     queueActions: QueueScreenActions = QueueScreenActions({}, {}, {}, {}, {}),
 ) {
     var showPaletteBrowser by rememberSaveable { mutableStateOf(false) }
     var showYouTubeLoginDialog by rememberSaveable { mutableStateOf(false) }
     var portabilityMode by rememberSaveable { mutableStateOf<PortabilitySheetMode?>(null) }
-
-    val appearanceCard: @Composable () -> Unit = {
-        AppearanceSettingsCard(
-            preferences = themePreferences,
-            onSetScheme = onSetScheme,
-            onSetPalette = onSetPalette,
-            onSetAccent = onSetAccent,
-            onSetSolidSurfaces = onSetSolidSurfaces,
-            onSetHighContrast = onSetHighContrast,
-            onOpenPaletteBrowser = { showPaletteBrowser = true },
-        )
-    }
-    val automationCard: @Composable () -> Unit = {
-        AutomationSettingsCard(
-            rules = uiState.automationRules,
-            isRunning = uiState.isRunningAutomation,
-            statusMessage = uiState.automationStatusMessage,
-            onUpdateRules = actions.onUpdateAutomationRules,
-            onRunNow = actions.onRunAutomationNow,
-            periodicReports = uiState.periodicReports,
-            isGeneratingReport = uiState.isGeneratingReport,
-            onGenerateReport = actions.onGeneratePeriodicReport,
-            onOpenReport = actions.onOpenPeriodicReport,
-        )
-    }
-    val ytCard: @Composable () -> Unit = {
-        YouTubeAccountSettingsCard(
-            uiState = uiState,
-            onOpenLoginDialog = { showYouTubeLoginDialog = true },
-            onLogout = actions.onYouTubeLogout,
-        )
-    }
-    val lastFmCard: @Composable () -> Unit = { LastFmAccountSettingsCard(uiState = uiState, actions = actions) }
-    val listenBrainzCard: @Composable () -> Unit = {
-        ListenBrainzAccountSettingsCard(uiState = uiState, actions = actions)
-    }
-    val vaultAdvancedCard: @Composable () -> Unit = {
-        VaultAdvancedEntryCard(
-            pendingJobs = uiState.health.pendingJobs,
-            unavailableCount = uiState.unavailableTracks.size,
-            onOpenHub = actions.onOpenVaultAdvancedHub,
-        )
-    }
+    var expandedCategory by rememberSaveable { mutableStateOf(SettingsCategory.APPEARANCE) }
+    var compactCategory by rememberSaveable { mutableStateOf<SettingsCategory?>(null) }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val isExpanded = isExpandedLayout || maxWidth >= SettingsExpandedThreshold
@@ -131,43 +91,82 @@ fun SettingsScreen(
             )
         } else if (isExpanded) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                LazyColumn(
+                Row(
                     modifier =
                         Modifier
-                            .fillMaxWidth()
+                            .fillMaxSize()
                             .widthIn(max = SettingsMaxGridWidth)
                             .testTag("settings_expanded_grid"),
-                    contentPadding = padding,
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    item(key = "settings_two_column_grid", contentType = "settings_grid") {
-                        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp), Alignment.Top) {
-                            Column(Modifier.weight(1f), Arrangement.spacedBy(12.dp)) {
-                                appearanceCard()
-                                automationCard()
-                            }
-                            Column(Modifier.weight(1f), Arrangement.spacedBy(12.dp)) {
-                                ytCard()
-                                lastFmCard()
-                                listenBrainzCard()
-                                vaultAdvancedCard()
-                            }
-                        }
-                    }
+                    SettingsCategoryList(
+                        uiState = uiState,
+                        themePreferences = themePreferences,
+                        selectedCategory = expandedCategory,
+                        onSelectCategory = { expandedCategory = it },
+                        contentPadding = PaddingValues(start = 16.dp, end = 4.dp, top = 12.dp, bottom = bottomPadding),
+                        modifier = Modifier.width(SettingsMasterPaneWidth).fillMaxHeight(),
+                    )
+                    SettingsCategoryDetailPane(
+                        category = expandedCategory,
+                        uiState = uiState,
+                        themePreferences = themePreferences,
+                        themeActions = themeActions,
+                        actions = actions,
+                        onOpenPaletteBrowser = { showPaletteBrowser = true },
+                        onOpenYouTubeLogin = { showYouTubeLoginDialog = true },
+                        contentPadding = PaddingValues(start = 4.dp, end = 16.dp, top = 12.dp, bottom = bottomPadding),
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    )
                 }
             }
         } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize().testTag("settings_compact_list"),
-                contentPadding = padding,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                item(key = "appearance_card", contentType = "appearance") { appearanceCard() }
-                item(key = "automation_card", contentType = "automation") { automationCard() }
-                item(key = "yt_account_card", contentType = "yt_account") { ytCard() }
-                item(key = "lastfm_account_card", contentType = "lastfm_account") { lastFmCard() }
-                item(key = "listenbrainz_account_card", contentType = "listenbrainz_account") { listenBrainzCard() }
-                item(key = "vault_advanced_card", contentType = "vault_advanced") { vaultAdvancedCard() }
+            val activeCategory = compactCategory
+            if (activeCategory == null) {
+                SettingsCategoryList(
+                    uiState = uiState,
+                    themePreferences = themePreferences,
+                    selectedCategory = null,
+                    onSelectCategory = { compactCategory = it },
+                    contentPadding = padding,
+                    modifier = Modifier.fillMaxSize().testTag("settings_compact_list"),
+                )
+            } else {
+                PlatformBackHandler(enabled = true, onBack = { compactCategory = null })
+                Column(modifier = Modifier.fillMaxSize().testTag("settings_compact_detail")) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        IconButton(
+                            onClick = { compactCategory = null },
+                            modifier = Modifier.defaultMinSize(48.dp, 48.dp).testTag("settings_category_back_btn"),
+                        ) {
+                            VaultIcon(
+                                glyph = VaultIconGlyph.CHEVRON_BACK,
+                                size = 20.dp,
+                                contentDescription = stringResource(Res.string.settings_back_to_categories),
+                            )
+                        }
+                        Text(
+                            text = stringResource(activeCategory.titleRes),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    SettingsCategoryDetailPane(
+                        category = activeCategory,
+                        uiState = uiState,
+                        themePreferences = themePreferences,
+                        themeActions = themeActions,
+                        actions = actions,
+                        onOpenPaletteBrowser = { showPaletteBrowser = true },
+                        onOpenYouTubeLogin = { showYouTubeLoginDialog = true },
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                    )
+                }
             }
         }
 
@@ -176,7 +175,7 @@ fun SettingsScreen(
                 selectedPalette = themePreferences.palette,
                 accent = themePreferences.accent,
                 isExpandedLayout = isExpanded,
-                onSelectPalette = onSetPalette,
+                onSelectPalette = themeActions.onSetPalette,
                 onDismiss = { showPaletteBrowser = false },
             )
         }
@@ -198,6 +197,89 @@ fun SettingsScreen(
                 onConfirmImport = actions.onImportPlaylist,
                 onDismiss = { portabilityMode = null },
             )
+        }
+    }
+}
+
+@Suppress("LongParameterList")
+@Composable
+private fun SettingsCategoryDetailPane(
+    category: SettingsCategory,
+    uiState: VaultUiState,
+    themePreferences: VaultThemePreferences,
+    themeActions: VaultThemeActions,
+    actions: SettingsScreenActions,
+    onOpenPaletteBrowser: () -> Unit,
+    onOpenYouTubeLogin: () -> Unit,
+    contentPadding: PaddingValues,
+    modifier: Modifier = Modifier,
+) {
+    LazyColumn(
+        modifier = modifier.testTag("settings_detail_${category.name.lowercase()}"),
+        contentPadding = contentPadding,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        when (category) {
+            SettingsCategory.APPEARANCE ->
+                item(key = "appearance_card", contentType = "appearance") {
+                    AppearanceSettingsCard(
+                        preferences = themePreferences,
+                        onSetScheme = themeActions.onSetScheme,
+                        onSetPalette = themeActions.onSetPalette,
+                        onSetAccent = themeActions.onSetAccent,
+                        onSetSolidSurfaces = themeActions.onSetSolidSurfaces,
+                        onSetHighContrast = themeActions.onSetHighContrast,
+                        onOpenPaletteBrowser = onOpenPaletteBrowser,
+                        onSetReduceMotion = themeActions.onSetReduceMotion,
+                        onSetCompactDensity = themeActions.onSetCompactDensity,
+                        onSetArtworkCornerStyle = themeActions.onSetArtworkCornerStyle,
+                        onResetDefaults = themeActions.onResetDefaults,
+                    )
+                }
+            SettingsCategory.PLAYBACK ->
+                item(key = "playback_card", contentType = "playback") {
+                    PlaybackSettingsCard(
+                        preferences = uiState.userPreferences,
+                        onUpdatePreferences = actions.onUpdateUserPreferences,
+                    )
+                }
+            SettingsCategory.AUTOMATION ->
+                item(key = "automation_card", contentType = "automation") {
+                    AutomationSettingsCard(
+                        rules = uiState.automationRules,
+                        isRunning = uiState.isRunningAutomation,
+                        statusMessage = uiState.automationStatusMessage,
+                        onUpdateRules = actions.onUpdateAutomationRules,
+                        onRunNow = actions.onRunAutomationNow,
+                        periodicReports = uiState.periodicReports,
+                        isGeneratingReport = uiState.isGeneratingReport,
+                        onGenerateReport = actions.onGeneratePeriodicReport,
+                        onOpenReport = actions.onOpenPeriodicReport,
+                    )
+                }
+            SettingsCategory.ACCOUNTS -> {
+                item(key = "yt_account_card", contentType = "yt_account") {
+                    YouTubeAccountSettingsCard(
+                        uiState = uiState,
+                        onOpenLoginDialog = onOpenYouTubeLogin,
+                        onLogout = actions.onYouTubeLogout,
+                    )
+                }
+                item(key = "lastfm_account_card", contentType = "lastfm_account") {
+                    LastFmAccountSettingsCard(uiState = uiState, actions = actions)
+                }
+                item(key = "listenbrainz_account_card", contentType = "listenbrainz_account") {
+                    ListenBrainzAccountSettingsCard(uiState = uiState, actions = actions)
+                }
+            }
+            SettingsCategory.VAULT_ADVANCED ->
+                item(key = "vault_advanced_card", contentType = "vault_advanced") {
+                    VaultAdvancedEntryCard(
+                        pendingJobs = uiState.health.pendingJobs,
+                        unavailableCount = uiState.unavailableTracks.size,
+                        onOpenHub = actions.onOpenVaultAdvancedHub,
+                    )
+                }
         }
     }
 }
@@ -231,7 +313,7 @@ private fun VaultAdvancedEntryCard(
         if (pendingJobs > 0 || unavailableCount > 0) {
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "$pendingJobs queued • $unavailableCount unavailable",
+                text = "$pendingJobs queued · $unavailableCount unavailable",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

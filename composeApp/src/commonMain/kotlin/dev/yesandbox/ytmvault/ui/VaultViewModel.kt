@@ -50,6 +50,9 @@ import dev.yesandbox.ytmvault.player.PlayerController
 import dev.yesandbox.ytmvault.player.PlayerUiState
 import dev.yesandbox.ytmvault.player.toQueueItem
 import dev.yesandbox.ytmvault.portability.VaultExportImport
+import dev.yesandbox.ytmvault.preferences.InMemoryVaultUserPreferencesStore
+import dev.yesandbox.ytmvault.preferences.VaultUserPreferences
+import dev.yesandbox.ytmvault.preferences.VaultUserPreferencesStore
 import dev.yesandbox.ytmvault.repository.VaultRepository
 import dev.yesandbox.ytmvault.scrobbler.LastFmImportProgress
 import dev.yesandbox.ytmvault.scrobbler.LastFmScrobbleClient
@@ -206,6 +209,7 @@ data class VaultUiState(
     val diagnosticsStatusMessage: String? = null,
     val lyricsState: LyricsUiState = LyricsUiState(),
     val automationRules: AutomationRules = AutomationRules(),
+    val userPreferences: VaultUserPreferences = VaultUserPreferences(),
     val isRunningAutomation: Boolean = false,
     val automationStatusMessage: String? = null,
     val periodicReports: ImmutableList<PeriodicReport> = persistentListOf(),
@@ -243,10 +247,17 @@ class VaultViewModel(
     private val diagnosticEnvironment: DiagnosticEnvironment? = null,
     private val lyricsProvider: LyricsProvider? = null,
     private val automationRuleStore: AutomationRuleStore = InMemoryAutomationRuleStore(),
+    private val userPreferencesStore: VaultUserPreferencesStore = InMemoryVaultUserPreferencesStore(),
     private val automationRunner: BackgroundAutomationRunner? = null,
     private val periodicReportGenerator: PeriodicReportGenerator? = null,
 ) {
-    private val _uiState = MutableStateFlow(VaultUiState(automationRules = automationRuleStore.load()))
+    private val _uiState =
+        MutableStateFlow(
+            VaultUiState(
+                automationRules = automationRuleStore.load(),
+                userPreferences = userPreferencesStore.load(),
+            ),
+        )
     val uiState: StateFlow<VaultUiState> = _uiState.asStateFlow()
     val playerState: StateFlow<PlayerUiState> = playerController.state
 
@@ -351,6 +362,11 @@ class VaultViewModel(
 
     fun updateAutomationRules(rules: AutomationRules) {
         automationCoordinator.updateRules(rules)
+    }
+
+    fun updateUserPreferences(preferences: VaultUserPreferences) {
+        userPreferencesStore.save(preferences)
+        _uiState.update { it.copy(userPreferences = preferences) }
     }
 
     fun runAutomationNow() {
@@ -507,6 +523,9 @@ class VaultViewModel(
     ) {
         val queueItems = tracks.map { it.toQueueItem() }
         playerController.playQueue(queueItems, startIndex)
+        if (_uiState.value.userPreferences.autoOpenPlayerOnPlay) {
+            setFullPlayerOpen(true)
+        }
     }
 
     fun enqueueTrackDownload(videoId: String) {
@@ -573,6 +592,9 @@ class VaultViewModel(
 
     fun playRemoteTrack(track: RemoteTrack) {
         playerController.playSingle(track.toQueueItem())
+        if (_uiState.value.userPreferences.autoOpenPlayerOnPlay) {
+            setFullPlayerOpen(true)
+        }
     }
 
     fun refreshQueue() {

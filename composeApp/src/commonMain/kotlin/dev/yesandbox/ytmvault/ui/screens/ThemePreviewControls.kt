@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.yesandbox.ytmvault.theme.LocalVaultThemeChromeConfig
+import dev.yesandbox.ytmvault.theme.VaultArtworkCornerStyle
 import dev.yesandbox.ytmvault.theme.VaultBrandAccent
 import dev.yesandbox.ytmvault.theme.VaultColorSchemeMode
 import dev.yesandbox.ytmvault.theme.VaultPalette
@@ -141,18 +142,52 @@ internal fun ColorSchemeSegmentedRow(
     selectedScheme: VaultColorSchemeMode,
     onSetScheme: (VaultColorSchemeMode) -> Unit,
 ) {
+    SegmentedOptionRow(
+        entries = VaultColorSchemeMode.entries,
+        selected = selectedScheme,
+        label = { it.label },
+        tagPrefix = "scheme",
+        rowTestTag = "scheme_segmented_row",
+        onSelect = onSetScheme,
+    )
+}
+
+@Composable
+internal fun ArtworkCornerStyleSegmentedRow(
+    selectedStyle: VaultArtworkCornerStyle,
+    onSetStyle: (VaultArtworkCornerStyle) -> Unit,
+) {
+    SegmentedOptionRow(
+        entries = VaultArtworkCornerStyle.entries,
+        selected = selectedStyle,
+        label = { it.label },
+        tagPrefix = "artwork_corner",
+        rowTestTag = "artwork_corner_segmented_row",
+        onSelect = onSetStyle,
+    )
+}
+
+@Composable
+private fun <T : Enum<T>> SegmentedOptionRow(
+    entries: List<T>,
+    selected: T,
+    label: (T) -> String,
+    tagPrefix: String,
+    rowTestTag: String,
+    onSelect: (T) -> Unit,
+) {
     val chrome = LocalVaultThemeChromeConfig.current
     Surface(
         shape = RoundedCornerShape(VaultRadii.Medium),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(chrome.borderWidth, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth().testTag("scheme_segmented_row"),
+        modifier = Modifier.fillMaxWidth().testTag(rowTestTag),
     ) {
         Row(modifier = Modifier.fillMaxWidth().padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            VaultColorSchemeMode.entries.forEach { mode ->
-                val isSelected = selectedScheme == mode
+            entries.forEach { option ->
+                val isSelected = selected == option
                 Surface(
-                    onClick = { onSetScheme(mode) },
+                    onClick = { onSelect(option) },
                     shape = RoundedCornerShape(VaultRadii.Small),
                     color =
                         if (isSelected) {
@@ -171,13 +206,13 @@ internal fun ColorSchemeSegmentedRow(
                             .weight(1f)
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .semantics {
-                                selected = isSelected
+                                this.selected = isSelected
                                 role = Role.Tab
-                            }.testTag("scheme_${mode.name}"),
+                            }.testTag("${tagPrefix}_${option.name}"),
                 ) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
                         Text(
-                            text = mode.label,
+                            text = label(option),
                             style = MaterialTheme.typography.labelLarge,
                             color =
                                 if (isSelected) {

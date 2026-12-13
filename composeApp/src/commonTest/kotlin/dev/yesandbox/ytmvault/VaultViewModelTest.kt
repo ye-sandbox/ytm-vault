@@ -27,6 +27,8 @@ import dev.yesandbox.ytmvault.lyrics.LyricsProvider
 import dev.yesandbox.ytmvault.lyrics.LyricsProviderResult
 import dev.yesandbox.ytmvault.player.PlayerController
 import dev.yesandbox.ytmvault.portability.VaultExportImport
+import dev.yesandbox.ytmvault.preferences.InMemoryVaultUserPreferencesStore
+import dev.yesandbox.ytmvault.preferences.VaultUserPreferences
 import dev.yesandbox.ytmvault.scrobbler.LastFmScrobbleClient
 import dev.yesandbox.ytmvault.scrobbler.LastFmSession
 import dev.yesandbox.ytmvault.scrobbler.LastFmSessionStore
@@ -651,6 +653,44 @@ class VaultViewModelTest {
             testScope.cancel()
         }
 
+    @Test
+    fun `updates user preferences and honors autoOpenPlayerOnPlay`() =
+        runTest {
+            val testScope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
+            val prefStore = InMemoryVaultUserPreferencesStore()
+            val repo = createSeededRepository()
+            val viewModel =
+                createTestViewModel(
+                    repo = repo,
+                    mediaProvider = createFakeMediaProvider(),
+                    scope = testScope,
+                    userPreferencesStore = prefStore,
+                )
+            advanceUntilIdle()
+
+            assertFalse(viewModel.uiState.value.userPreferences.autoOpenPlayerOnPlay)
+            assertFalse(viewModel.uiState.value.isFullPlayerOpen)
+
+            val updated =
+                VaultUserPreferences(
+                    autoOpenPlayerOnPlay = true,
+                    showLyricsByDefault = true,
+                    confirmLocalRemoval = false,
+                    showUnavailableTracks = false,
+                )
+            viewModel.updateUserPreferences(updated)
+            assertEquals(updated, viewModel.uiState.value.userPreferences)
+            assertEquals(updated, prefStore.load())
+
+            val track =
+                createUnavailableTrack().copy(remoteStatus = RemoteStatus.AVAILABLE)
+            viewModel.playVaultTracks(listOf(track), startIndex = 0)
+            advanceUntilIdle()
+
+            assertTrue(viewModel.uiState.value.isFullPlayerOpen)
+            testScope.cancel()
+        }
+
     @Suppress("LongParameterList")
     private fun createTestViewModel(
         repo: InMemoryVaultRepository,
@@ -658,6 +698,7 @@ class VaultViewModelTest {
         scope: kotlinx.coroutines.CoroutineScope,
         lyricsProvider: LyricsProvider? = null,
         automationRuleStore: InMemoryAutomationRuleStore = InMemoryAutomationRuleStore(),
+        userPreferencesStore: InMemoryVaultUserPreferencesStore = InMemoryVaultUserPreferencesStore(),
         listenBrainzSessionVault: ListenBrainzSessionVault? = null,
     ): VaultViewModel {
         val httpClient = HttpClient(MockEngine { respondOk("") })
@@ -689,6 +730,7 @@ class VaultViewModelTest {
             nowProvider = { Instant.parse("2026-12-10T12:00:00Z").toEpochMilliseconds() },
             lyricsProvider = lyricsProvider,
             automationRuleStore = automationRuleStore,
+            userPreferencesStore = userPreferencesStore,
             listenBrainzSessionVault = listenBrainzSessionVault,
         )
     }

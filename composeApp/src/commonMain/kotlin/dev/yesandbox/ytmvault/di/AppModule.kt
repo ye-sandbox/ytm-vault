@@ -9,6 +9,8 @@ import dev.yesandbox.ytmvault.diagnostics.DiagnosticLogger
 import dev.yesandbox.ytmvault.diagnostics.NoOpDiagnosticLogger
 import dev.yesandbox.ytmvault.lyrics.LyricsProvider
 import dev.yesandbox.ytmvault.player.PlayerController
+import dev.yesandbox.ytmvault.preferences.InMemoryVaultUserPreferencesStore
+import dev.yesandbox.ytmvault.preferences.VaultUserPreferencesStore
 import dev.yesandbox.ytmvault.scrobbler.ListenBrainzSessionVault
 import dev.yesandbox.ytmvault.ui.VaultViewModel
 import kotlinx.coroutines.CoroutineScope
@@ -56,6 +58,7 @@ val appModule: Module =
                 diagnosticEnvironment = getOrNull(),
                 lyricsProvider = getOrNull<LyricsProvider>(),
                 automationRuleStore = getOrNull<AutomationRuleStore>() ?: InMemoryAutomationRuleStore(),
+                userPreferencesStore = getOrNull<VaultUserPreferencesStore>() ?: InMemoryVaultUserPreferencesStore(),
                 automationRunner = getOrNull<BackgroundAutomationRunner>(),
                 periodicReportGenerator = getOrNull<PeriodicReportGenerator>(),
             )

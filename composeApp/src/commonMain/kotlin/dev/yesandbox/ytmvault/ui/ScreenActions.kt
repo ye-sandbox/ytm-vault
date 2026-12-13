@@ -9,6 +9,8 @@ import dev.yesandbox.ytmvault.domain.PeriodicReportType
 import dev.yesandbox.ytmvault.domain.Playlist
 import dev.yesandbox.ytmvault.domain.RemoteTrack
 import dev.yesandbox.ytmvault.domain.Track
+import dev.yesandbox.ytmvault.preferences.VaultUserPreferences
+import dev.yesandbox.ytmvault.theme.VaultArtworkCornerStyle
 import dev.yesandbox.ytmvault.theme.VaultBrandAccent
 import dev.yesandbox.ytmvault.theme.VaultColorSchemeMode
 import dev.yesandbox.ytmvault.theme.VaultPalette
@@ -52,6 +54,10 @@ data class VaultThemeActions(
     val onSetAccent: (VaultBrandAccent) -> Unit = {},
     val onSetSolidSurfaces: (Boolean) -> Unit = {},
     val onSetHighContrast: (Boolean) -> Unit = {},
+    val onSetReduceMotion: (Boolean) -> Unit = {},
+    val onSetCompactDensity: (Boolean) -> Unit = {},
+    val onSetArtworkCornerStyle: (VaultArtworkCornerStyle) -> Unit = {},
+    val onResetDefaults: () -> Unit = {},
 )
 
 /**
@@ -140,6 +146,7 @@ data class SettingsScreenActions(
     val onOpenVaultAdvancedHub: () -> Unit = {},
     val onCloseVaultAdvancedHub: () -> Unit = {},
     val onUpdateAutomationRules: (AutomationRules) -> Unit = {},
+    val onUpdateUserPreferences: (VaultUserPreferences) -> Unit = {},
     val onRunAutomationNow: () -> Unit = {},
     val onGeneratePeriodicReport: (PeriodicReportType) -> Unit = {},
     val onOpenPeriodicReport: (PeriodicReport) -> Unit = {},

@@ -16,12 +16,23 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 @Immutable
+enum class VaultArtworkCornerStyle(
+    val label: String,
+) {
+    ROUNDED("Rounded"),
+    SOFT("Soft"),
+}
+
+@Immutable
 data class VaultThemePreferences(
     val scheme: VaultColorSchemeMode = VaultColorSchemeMode.SYSTEM,
     val palette: VaultPalette = VaultPalette.TABLYN,
     val accent: VaultBrandAccent = VaultBrandAccent.EMERALD,
     val solidSurfaces: Boolean = false,
     val highContrast: Boolean = false,
+    val reduceMotion: Boolean = false,
+    val compactDensity: Boolean = false,
+    val artworkCornerStyle: VaultArtworkCornerStyle = VaultArtworkCornerStyle.ROUNDED,
 )
 
 @Immutable
@@ -29,6 +40,9 @@ data class VaultThemeChromeConfig(
     val isDark: Boolean = true,
     val solidSurfaces: Boolean = false,
     val highContrast: Boolean = false,
+    val reduceMotion: Boolean = false,
+    val compactDensity: Boolean = false,
+    val artworkCornerStyle: VaultArtworkCornerStyle = VaultArtworkCornerStyle.ROUNDED,
 ) {
     val borderWidth: Dp get() = if (highContrast) 2.dp else 1.dp
     val useFrostedChrome: Boolean get() = !solidSurfaces && !highContrast
@@ -77,6 +91,14 @@ class VaultThemeController(
 
     fun setHighContrast(enabled: Boolean) = mutate { copy(highContrast = enabled) }
 
+    fun setReduceMotion(enabled: Boolean) = mutate { copy(reduceMotion = enabled) }
+
+    fun setCompactDensity(enabled: Boolean) = mutate { copy(compactDensity = enabled) }
+
+    fun setArtworkCornerStyle(style: VaultArtworkCornerStyle) = mutate { copy(artworkCornerStyle = style) }
+
+    fun resetToDefaults() = mutate { VaultThemePreferences() }
+
     private fun mutate(transform: VaultThemePreferences.() -> VaultThemePreferences) {
         var updated = _state.value
         _state.update { current ->
@@ -119,6 +141,9 @@ fun VaultTheme(
             isDark = isDark,
             solidSurfaces = preferences.solidSurfaces,
             highContrast = preferences.highContrast,
+            reduceMotion = preferences.reduceMotion,
+            compactDensity = preferences.compactDensity,
+            artworkCornerStyle = preferences.artworkCornerStyle,
         )
 
     CompositionLocalProvider(

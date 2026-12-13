@@ -16,9 +16,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.yesandbox.ytmvault.domain.InsightsSourceFilter
 import dev.yesandbox.ytmvault.player.PlayerUiState
+import dev.yesandbox.ytmvault.theme.InMemoryVaultThemeStore
 import dev.yesandbox.ytmvault.theme.VaultTheme
 import dev.yesandbox.ytmvault.theme.VaultThemeController
 import dev.yesandbox.ytmvault.theme.VaultThemePreferences
+import dev.yesandbox.ytmvault.theme.VaultThemePreferencesStore
 import dev.yesandbox.ytmvault.ui.FullPlayerActions
 import dev.yesandbox.ytmvault.ui.QueueScreenActions
 import dev.yesandbox.ytmvault.ui.SettingsScreenActions
@@ -37,6 +39,7 @@ import dev.yesandbox.ytmvault.ui.screens.SettingsScreen
 import dev.yesandbox.ytmvault.ui.screens.VaultScreen
 import dev.yesandbox.ytmvault.ui.shell.CompactVaultLayout
 import dev.yesandbox.ytmvault.ui.shell.ExpandedVaultLayout
+import org.koin.compose.getKoin
 import org.koin.compose.koinInject
 
 private val CompactWidthThreshold = 720.dp
@@ -62,7 +65,15 @@ fun YtmVaultApp(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val playerState by viewModel.playerState.collectAsStateWithLifecycle()
     val themeScope = rememberCoroutineScope()
-    val themeController = remember(themeScope) { VaultThemeController(scope = themeScope) }
+    val koin = getKoin()
+    val themeStore =
+        remember(koin) {
+            koin.getOrNull<VaultThemePreferencesStore>() ?: InMemoryVaultThemeStore()
+        }
+    val themeController =
+        remember(themeScope, themeStore) {
+            VaultThemeController(store = themeStore, scope = themeScope)
+        }
     val themePreferences by themeController.state.collectAsStateWithLifecycle()
     val actions = remember(viewModel, themeController) { buildShellActions(viewModel, themeController) }
 
@@ -125,6 +136,10 @@ private fun buildShellActions(
                 onSetAccent = themeController::setAccent,
                 onSetSolidSurfaces = themeController::setSolidSurfaces,
                 onSetHighContrast = themeController::setHighContrast,
+                onSetReduceMotion = themeController::setReduceMotion,
+                onSetCompactDensity = themeController::setCompactDensity,
+                onSetArtworkCornerStyle = themeController::setArtworkCornerStyle,
+                onResetDefaults = themeController::resetToDefaults,
             ),
     )
 
@@ -167,6 +182,7 @@ private fun buildSettingsActions(viewModel: VaultViewModel): SettingsScreenActio
         onOpenVaultAdvancedHub = { viewModel.setVaultAdvancedHubOpen(true) },
         onCloseVaultAdvancedHub = { viewModel.setVaultAdvancedHubOpen(false) },
         onUpdateAutomationRules = viewModel::updateAutomationRules,
+        onUpdateUserPreferences = viewModel::updateUserPreferences,
         onRunAutomationNow = viewModel::runAutomationNow,
         onGeneratePeriodicReport = viewModel::generatePeriodicReportNow,
         onOpenPeriodicReport = viewModel::openPeriodicReport,
@@ -280,12 +296,8 @@ private fun VaultDestinationHost(
                 isExpandedLayout = isExpandedLayout,
                 bottomPadding = bottomPadding,
                 actions = actions.settings,
+                themeActions = actions.theme,
                 queueActions = actions.queue,
-                onSetScheme = actions.theme.onSetScheme,
-                onSetPalette = actions.theme.onSetPalette,
-                onSetAccent = actions.theme.onSetAccent,
-                onSetSolidSurfaces = actions.theme.onSetSolidSurfaces,
-                onSetHighContrast = actions.theme.onSetHighContrast,
             )
     }
 }
