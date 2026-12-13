@@ -55,6 +55,46 @@ kotlin {
     }
 }
 
+val requestedAppVersion =
+    providers.gradleProperty("appVersion").orNull?.takeIf { it.isNotBlank() }
+val resolvedAndroidVersionName = requestedAppVersion ?: "0.1.0-pre-mvp"
+val resolvedDesktopVersion =
+    (requestedAppVersion ?: "0.1.0")
+        .substringBefore("-")
+        .substringBefore("+")
+val resolvedVersionCode =
+    providers
+        .gradleProperty("appVersionCode")
+        .orNull
+        ?.toIntOrNull()
+        ?: requestedAppVersion?.let { version ->
+            val parts = version.substringBefore("-").substringBefore("+").split(".")
+            val major = parts.getOrNull(0)?.toIntOrNull() ?: 0
+            val minor = parts.getOrNull(1)?.toIntOrNull() ?: 0
+            val patch = parts.getOrNull(2)?.toIntOrNull() ?: 0
+            (major * 10_000 + minor * 100 + patch).coerceAtLeast(1)
+        }
+        ?: 1
+
+val releaseKeystorePath =
+    providers.gradleProperty("ANDROID_KEYSTORE_PATH").orNull
+        ?: providers.environmentVariable("ANDROID_KEYSTORE_PATH").orNull
+val releaseKeystorePassword =
+    providers.gradleProperty("ANDROID_KEYSTORE_PASSWORD").orNull
+        ?: providers.environmentVariable("ANDROID_KEYSTORE_PASSWORD").orNull
+val releaseKeyAlias =
+    providers.gradleProperty("ANDROID_KEY_ALIAS").orNull
+        ?: providers.environmentVariable("ANDROID_KEY_ALIAS").orNull
+val releaseKeyPassword =
+    providers.gradleProperty("ANDROID_KEY_PASSWORD").orNull
+        ?: providers.environmentVariable("ANDROID_KEY_PASSWORD").orNull
+
+val hasReleaseSigning =
+    !releaseKeystorePath.isNullOrBlank() &&
+        !releaseKeystorePassword.isNullOrBlank() &&
+        !releaseKeyAlias.isNullOrBlank() &&
+        !releaseKeyPassword.isNullOrBlank()
+
 android {
     namespace = "dev.yesandbox.ytmvault"
     compileSdk =
@@ -72,8 +112,8 @@ android {
             libs.versions.android.targetSdk
                 .get()
                 .toInt()
-        versionCode = 1
-        versionName = "0.1.0-pre-mvp"
+        versionCode = resolvedVersionCode
+        versionName = resolvedAndroidVersionName
     }
 
     buildFeatures {
@@ -86,9 +126,23 @@ android {
         }
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(releaseKeystorePath!!)
+                storePassword = releaseKeystorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         getByName("release") {
             isMinifyEnabled = false
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 
@@ -104,7 +158,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.AppImage, TargetFormat.Deb, TargetFormat.Msi)
             packageName = "ytm-vault"
-            packageVersion = "0.1.0"
+            packageVersion = resolvedDesktopVersion
         }
     }
 }
