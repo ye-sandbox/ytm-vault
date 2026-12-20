@@ -387,11 +387,12 @@
     <string name="sync_account_empty">No playlists returned from this account. You can still sync via URL below.</string>
     <string name="sync_mode_offline_vault">Offline Vault</string>
     <string name="sync_mode_metadata_only">Metadata Only</string>
-    <string name="sync_manual_label">Playlist URL or Browse ID (PL… / VL…)</string>
-    <string name="sync_manual_placeholder">https://music.youtube.com/playlist?list=PL…</string>
+    <string name="sync_manual_label">Playlist URL or ID</string>
+    <string name="sync_manual_placeholder">PL… or youtube.com/playlist?list=…</string>
+    <string name="sync_manual_invalid">Enter a valid YouTube playlist URL or ID (PL… / VL…).</string>
     <string name="sync_cancel">Cancel</string>
     <string name="sync_submit_selected">Sync Selected (%1$d)</string>
-    <string name="sync_submit_manual">Start Additive Sync</string>
+    <string name="sync_submit_manual">Start Sync</string>
     <string name="sync_in_progress">Syncing…</string>
     <string name="replace_sheet_title">Heal or Replace Track</string>
     <string name="replace_sheet_subtitle">Auto-heal this tombstoned track or bind a working YouTube video ID while preserving playlist order and play history.</string>
