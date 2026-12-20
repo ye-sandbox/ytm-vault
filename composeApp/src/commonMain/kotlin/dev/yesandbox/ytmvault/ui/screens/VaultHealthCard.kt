@@ -131,6 +131,12 @@ fun VaultHealthCard(
                 accent = if (health.pendingJobs > 0) semantics.queued else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
             HealthKpiTile(
                 label = stringResource(Res.string.advanced_health_failed),
                 value = health.failedJobs.toString(),

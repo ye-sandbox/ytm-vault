@@ -100,7 +100,7 @@
     <string name="player_lyrics_source_label">Source: %1$s</string>
     <string name="player_tab_queue">Up Next</string>
     <string name="player_tab_lyrics">Lyrics</string>
-    <string name="explore_search_placeholder">Search songs, artists, or albums…</string>
+    <string name="explore_search_placeholder">Search songs, artists…</string>
     <string name="explore_action_search">Search</string>
     <string name="explore_clear_search">Clear search query</string>
     <string name="explore_action_retry">Retry</string>
@@ -185,7 +185,7 @@
     <string name="insights_play_singular">%1$d play</string>
     <string name="insights_play_plural">%1$d plays</string>
     <string name="insights_empty_title">No plays in this window yet</string>
-    <string name="insights_empty_body">Plays are logged locally once you listen to at least 50%% of a track or 4 minutes (Last.fm threshold). You can also import historical Last.fm scrobbles in Settings.</string>
+    <string name="insights_empty_body">Plays are logged locally once you listen to at least 50% of a track or 4 minutes (Last.fm threshold). You can also import historical Last.fm scrobbles in Settings.</string>
     <string name="insights_action_import_sample">Import Sample Scrobbles</string>
     <string name="insights_action_importing">Importing Scrobbles…</string>
     <string name="insights_source_local_only">Local only</string>
@@ -465,7 +465,7 @@
     <string name="insights_period_1y">1y</string>
     <string name="insights_period_overall">Overall</string>
     <string name="insights_source_local">Local Only</string>
-    <string name="insights_source_all_sub">Vault, Stream, Last.fm &amp; ListenBrainz</string>
+    <string name="insights_source_all_sub">Vault, Stream &amp; Scrobbles</string>
     <string name="insights_source_local_sub">Local Vault &amp; Stream</string>
     <string name="insights_report_weekly_ready">Weekly Report Ready</string>
     <string name="insights_report_monthly_ready">Monthly Report Ready</string>
@@ -601,7 +601,7 @@
     <string name="settings_advanced_entry_body">Inspect SQLite WAL health, manage the offline download queue, host Wi-Fi P2P LAN Sync, and export/import portable JSON archives.</string>
     <string name="settings_open_advanced">Open Vault &amp; Advanced</string>
     <string name="advanced_hub_back_to_settings">Back to Settings</string>
-    <string name="advanced_hub_subtitle">Archive health, offline queue, Wi-Fi P2P sync, portability &amp; diagnostics.</string>
+    <string name="advanced_hub_subtitle">Health, queue, P2P sync &amp; diagnostics</string>
     <string name="advanced_tab_overview">Health &amp; Sync</string>
     <string name="advanced_tab_queue">Queue</string>
     <string name="advanced_tab_p2p">Wi-Fi P2P</string>
