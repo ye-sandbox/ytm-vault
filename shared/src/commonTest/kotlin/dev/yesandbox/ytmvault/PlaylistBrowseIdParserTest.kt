@@ -21,6 +21,17 @@ class PlaylistBrowseIdParserTest {
                 "https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=OLAK5uy_999#frag",
             ),
         )
+        assertEquals("VLLM", PlaylistBrowseIdParser.parsePlaylistBrowseId("LM"))
+    }
+
+    @Test
+    fun rejectsInvalidPlaylistInputs() {
+        assertNull(PlaylistBrowseIdParser.parsePlaylistBrowseId("Istanbul sark g"))
+        assertNull(PlaylistBrowseIdParser.parsePlaylistBrowseId("not a url"))
+        assertNull(PlaylistBrowseIdParser.parsePlaylistBrowseId("https://example.com/playlist"))
+        assertNull(PlaylistBrowseIdParser.parsePlaylistBrowseId("www.youtube.com/feed/library"))
+        assertNull(PlaylistBrowseIdParser.parsePlaylistBrowseId("a"))
+        assertNull(PlaylistBrowseIdParser.parsePlaylistBrowseId("PL123 😀"))
     }
 
     @Test

@@ -34,10 +34,12 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.yesandbox.ytmvault.domain.RemoteAccountPlaylist
+import dev.yesandbox.ytmvault.sync.PlaylistBrowseIdParser
 import dev.yesandbox.ytmvault.theme.VaultRadii
 import dev.yesandbox.ytmvault.ui.AccountPlaylistSelection
 import dev.yesandbox.ytmvault.ui.components.VaultIconGlyph
@@ -51,6 +53,7 @@ import ytm_vault.composeapp.generated.resources.sync_account_header
 import ytm_vault.composeapp.generated.resources.sync_cancel
 import ytm_vault.composeapp.generated.resources.sync_in_progress
 import ytm_vault.composeapp.generated.resources.sync_loading_account
+import ytm_vault.composeapp.generated.resources.sync_manual_invalid
 import ytm_vault.composeapp.generated.resources.sync_manual_label
 import ytm_vault.composeapp.generated.resources.sync_manual_placeholder
 import ytm_vault.composeapp.generated.resources.sync_mode_metadata_only
@@ -161,7 +164,13 @@ private fun VaultSyncSheetBody(
     val selectedMap = remember { mutableStateMapOf<String, Boolean>() }
 
     val selectedCount = selectedMap.size
-    val canSubmit = (selectedCount > 0 || manualInput.isNotBlank()) && !isSyncing
+    val trimmedManual = manualInput.trim()
+    val isManualValid =
+        trimmedManual.isNotEmpty() &&
+            PlaylistBrowseIdParser.parsePlaylistBrowseId(trimmedManual) != null
+    val isManualInvalid = trimmedManual.isNotEmpty() && !isManualValid
+    val canSubmit = (selectedCount > 0 || isManualValid) && !isSyncing
+    val stackActions = LocalDensity.current.fontScale >= 1.5f
 
     Column(
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -200,8 +209,27 @@ private fun VaultSyncSheetBody(
             onValueChange = { manualInput = it },
             enabled = !isSyncing,
             singleLine = true,
-            label = { Text(stringResource(Res.string.sync_manual_label)) },
-            placeholder = { Text(stringResource(Res.string.sync_manual_placeholder)) },
+            isError = isManualInvalid,
+            label = {
+                Text(
+                    text = stringResource(Res.string.sync_manual_label),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            placeholder = {
+                Text(
+                    text = stringResource(Res.string.sync_manual_placeholder),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            supportingText =
+                if (isManualInvalid) {
+                    { Text(stringResource(Res.string.sync_manual_invalid)) }
+                } else {
+                    null
+                },
             shape = RoundedCornerShape(VaultRadii.Medium),
             modifier =
                 Modifier
@@ -209,66 +237,98 @@ private fun VaultSyncSheetBody(
                     .testTag("sync_manual_url_input"),
         )
 
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            VaultSecondaryButton(
-                text = stringResource(Res.string.sync_cancel),
-                onClick = onDismiss,
-                enabled = !isSyncing,
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .testTag("sync_cancel_button"),
-            )
-            if (isSyncing) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
-                    modifier = Modifier.weight(1.4f),
-                ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(Res.string.sync_in_progress),
-                        style = MaterialTheme.typography.labelLarge,
+        val submitLabel =
+            if (selectedCount > 0) {
+                stringResource(Res.string.sync_submit_selected, selectedCount)
+            } else {
+                stringResource(Res.string.sync_submit_manual)
+            }
+        val onSubmit = {
+            val selections =
+                accountPlaylists
+                    .filter { selectedMap.containsKey(it.browseId) }
+                    .map {
+                        AccountPlaylistSelection(
+                            browseId = it.browseId,
+                            downloadOffline = selectedMap[it.browseId] ?: true,
+                        )
+                    }
+            onSubmitSync(selections, trimmedManual)
+        }
+
+        if (stackActions) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                if (isSyncing) {
+                    SyncInProgressIndicator(modifier = Modifier.fillMaxWidth())
+                } else {
+                    VaultPrimaryButton(
+                        text = submitLabel,
+                        leadingGlyph = VaultIconGlyph.SYNC,
+                        enabled = canSubmit,
+                        onClick = onSubmit,
+                        modifier = Modifier.fillMaxWidth().testTag("sync_submit_button"),
                     )
                 }
-            } else {
-                val submitLabel =
-                    if (selectedCount > 0) {
-                        stringResource(Res.string.sync_submit_selected, selectedCount)
-                    } else {
-                        stringResource(Res.string.sync_submit_manual)
-                    }
-                VaultPrimaryButton(
-                    text = submitLabel,
-                    leadingGlyph = VaultIconGlyph.SYNC,
-                    enabled = canSubmit,
-                    onClick = {
-                        val selections =
-                            accountPlaylists
-                                .filter { selectedMap.containsKey(it.browseId) }
-                                .map {
-                                    AccountPlaylistSelection(
-                                        browseId = it.browseId,
-                                        downloadOffline = selectedMap[it.browseId] ?: true,
-                                    )
-                                }
-                        onSubmitSync(selections, manualInput.trim())
-                    },
-                    modifier =
-                        Modifier
-                            .weight(1.4f)
-                            .testTag("sync_submit_button"),
+                VaultSecondaryButton(
+                    text = stringResource(Res.string.sync_cancel),
+                    onClick = onDismiss,
+                    enabled = !isSyncing,
+                    modifier = Modifier.fillMaxWidth().testTag("sync_cancel_button"),
                 )
             }
+        } else {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                VaultSecondaryButton(
+                    text = stringResource(Res.string.sync_cancel),
+                    onClick = onDismiss,
+                    enabled = !isSyncing,
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .testTag("sync_cancel_button"),
+                )
+                if (isSyncing) {
+                    SyncInProgressIndicator(modifier = Modifier.weight(1.4f))
+                } else {
+                    VaultPrimaryButton(
+                        text = submitLabel,
+                        leadingGlyph = VaultIconGlyph.SYNC,
+                        enabled = canSubmit,
+                        onClick = onSubmit,
+                        modifier =
+                            Modifier
+                                .weight(1.4f)
+                                .testTag("sync_submit_button"),
+                    )
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun SyncInProgressIndicator(modifier: Modifier = Modifier) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+        modifier = modifier,
+    ) {
+        CircularProgressIndicator(
+            modifier = Modifier.size(18.dp),
+            strokeWidth = 2.dp,
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = stringResource(Res.string.sync_in_progress),
+            style = MaterialTheme.typography.labelLarge,
+        )
     }
 }
 

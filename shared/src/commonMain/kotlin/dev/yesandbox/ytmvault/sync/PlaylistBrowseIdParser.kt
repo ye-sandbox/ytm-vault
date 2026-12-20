@@ -6,6 +6,7 @@ package dev.yesandbox.ytmvault.sync
  */
 object PlaylistBrowseIdParser {
     private val NON_PREFIXED_PLAYLIST_PREFIXES = listOf("VL")
+    private val PLAYLIST_ID_PATTERN = Regex("^[A-Za-z0-9_-]{2,}$")
 
     /**
      * Parses [input] into an InnerTube playlist `browseId` (prefixed with `VL` when needed),
@@ -13,9 +14,15 @@ object PlaylistBrowseIdParser {
      */
     fun parsePlaylistBrowseId(input: String): String? {
         val trimmed = input.trim()
-        val cleaned = (extractQueryParam(trimmed, "list") ?: trimmed).trim()
+        if (trimmed.isEmpty()) return null
+        val extracted = extractQueryParam(trimmed, "list")
+        val looksLikeUrlWithoutList =
+            extracted == null &&
+                ("://" in trimmed || '?' in trimmed || '/' in trimmed || trimmed.startsWith("www."))
+        val cleaned = (extracted ?: trimmed).trim()
         return when {
-            trimmed.isEmpty() || cleaned.isEmpty() -> null
+            looksLikeUrlWithoutList || cleaned.isEmpty() -> null
+            !PLAYLIST_ID_PATTERN.matches(cleaned) -> null
             NON_PREFIXED_PLAYLIST_PREFIXES.any { cleaned.startsWith(it) } -> cleaned
             else -> "VL$cleaned"
         }
