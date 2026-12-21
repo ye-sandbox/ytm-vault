@@ -91,7 +91,7 @@ fun VaultFrostedChrome(
     val chrome = LocalVaultThemeChromeConfig.current
     val bgColor =
         if (chrome.useFrostedChrome) {
-            MaterialTheme.colorScheme.background.copy(alpha = if (chrome.isDark) 0.90f else 0.93f)
+            MaterialTheme.colorScheme.surfaceContainerLow
         } else {
             MaterialTheme.colorScheme.surfaceContainer
         }

@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.yesandbox.ytmvault.domain.ListeningClock
@@ -164,7 +165,6 @@ fun ListeningClockCard(
             )
             Spacer(Modifier.height(4.dp))
             Row(
-                horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 WEEKDAY_SHORT.forEachIndexed { idx, day ->
@@ -181,6 +181,8 @@ fun ListeningClockCard(
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             },
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }

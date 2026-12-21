@@ -68,12 +68,7 @@ fun MiniPlayerBar(
         } else {
             0f
         }
-    val containerColor =
-        if (chrome.useFrostedChrome) {
-            MaterialTheme.colorScheme.surfaceContainer.copy(alpha = if (chrome.isDark) 0.92f else 0.95f)
-        } else {
-            MaterialTheme.colorScheme.surfaceContainer
-        }
+    val containerColor = MaterialTheme.colorScheme.surfaceContainer
     val artworkModel =
         remember(current.localCoverPath, current.thumbnailUrl) {
             current.localCoverPath?.takeIf { it.isNotBlank() } ?: current.thumbnailUrl

@@ -101,6 +101,7 @@ fun PlaylistDetailHeroHeader(
                     VaultIcon(
                         glyph = VaultIconGlyph.BACK,
                         contentDescription = stringResource(Res.string.cd_navigate_back),
+                        tint = MaterialTheme.colorScheme.onSurface,
                         size = 20.dp,
                     )
                 }
@@ -226,7 +227,7 @@ private fun ArchivalHealthStrip(
     val semantics = LocalVaultSemanticColors.current
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         modifier =
             modifier
                 .fillMaxWidth()
@@ -236,7 +237,7 @@ private fun ArchivalHealthStrip(
                     chrome.borderWidth,
                     MaterialTheme.colorScheme.outlineVariant,
                     RoundedCornerShape(VaultRadii.Medium),
-                ).padding(horizontal = 14.dp, vertical = 12.dp)
+                ).padding(horizontal = 10.dp, vertical = 12.dp)
                 .testTag("playlist_health_strip"),
     ) {
         HealthStatCell(

@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.yesandbox.ytmvault.domain.DailyPlayBucket
 import dev.yesandbox.ytmvault.domain.PeriodDeltaMetrics
@@ -144,29 +145,7 @@ fun ComparativeHeroCard(
             }
         }
         Spacer(Modifier.height(6.dp))
-        Row(
-            horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            val labels =
-                if (dailySeries.size <= 7) {
-                    dailySeries.map { it.label }
-                } else {
-                    listOf(
-                        dailySeries.first().label,
-                        dailySeries[dailySeries.size / 2].label,
-                        dailySeries.last().label,
-                    )
-                }
-            labels.forEach { lbl ->
-                Text(
-                    text = lbl,
-                    style = vaultMetricNumberStyle(sizeSp = 11f),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-            }
-        }
+        HeroAxisLabelsRow(dailySeries = dailySeries)
         if (deltaMetrics != null) {
             Spacer(Modifier.height(10.dp))
             Row(
@@ -176,6 +155,41 @@ fun ComparativeHeroCard(
                 LegendDot(primary, stringResource(Res.string.insights_hero_current_legend))
                 LegendDot(prevColor, stringResource(Res.string.insights_hero_previous_legend))
             }
+        }
+    }
+}
+
+@Composable
+private fun HeroAxisLabelsRow(dailySeries: List<DailyPlayBucket>) {
+    if (dailySeries.isEmpty()) return
+    val isExactGrid = dailySeries.size <= 7
+    val labels =
+        if (isExactGrid) {
+            dailySeries.map { it.label }
+        } else {
+            listOf(
+                dailySeries.first().label,
+                dailySeries[dailySeries.size / 2].label,
+                dailySeries.last().label,
+            )
+        }
+    Row(modifier = Modifier.fillMaxWidth()) {
+        labels.forEachIndexed { idx, lbl ->
+            val align =
+                when {
+                    isExactGrid -> TextAlign.Center
+                    idx == 0 -> TextAlign.Start
+                    idx == labels.lastIndex -> TextAlign.End
+                    else -> TextAlign.Center
+                }
+            Text(
+                text = lbl,
+                style = vaultMetricNumberStyle(sizeSp = 11f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = align,
+                maxLines = 1,
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }
