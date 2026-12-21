@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
@@ -128,7 +129,7 @@ fun LibrarySearchHeader(
             contentColor = MaterialTheme.colorScheme.onPrimary,
             modifier =
                 Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 56.dp)
                     .vaultTactilePress(syncInteraction, reduceMotion = chrome.reduceMotion)
                     .testTag("open_sync_sheet_button"),
         ) {
@@ -175,7 +176,7 @@ fun ContinueListeningRow(
             items(playlists, key = { "continue_${it.id}" }) { playlist ->
                 val interaction = remember { MutableInteractionSource() }
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                     modifier =
                         Modifier
                             .width(140.dp)
@@ -194,6 +195,7 @@ fun ContinueListeningRow(
                         size = 140.dp,
                         contentDescription = null,
                     )
+                    Spacer(Modifier.height(6.dp))
                     Text(
                         text = playlist.title,
                         style = MaterialTheme.typography.titleSmall,
@@ -203,9 +205,12 @@ fun ContinueListeningRow(
                     )
                     Text(
                         text =
-                            playlist.description?.takeIf { it.isNotBlank() } ?: playlist.syncMode.name
-                                .lowercase()
-                                .replace('_', ' '),
+                            playlist.description?.takeIf { it.isNotBlank() }
+                                ?: if (playlist.syncMode == SyncMode.AUTO_OFFLINE) {
+                                    stringResource(Res.string.badge_auto_offline)
+                                } else {
+                                    stringResource(Res.string.badge_manual)
+                                },
                         style = vaultMetricNumberStyle(sizeSp = 11f),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,

@@ -90,7 +90,12 @@ fun InsightsCompactRankingsSection(
         Surface(
             shape = RoundedCornerShape(VaultRadii.Medium),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            border = BorderStroke(chrome.borderWidth, MaterialTheme.colorScheme.outlineVariant),
+            border =
+                if (chrome.highContrast) {
+                    BorderStroke(chrome.borderWidth, MaterialTheme.colorScheme.outlineVariant)
+                } else {
+                    null
+                },
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(

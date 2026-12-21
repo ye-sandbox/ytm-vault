@@ -3,7 +3,9 @@
 package dev.yesandbox.ytmvault.ui.screens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
@@ -83,7 +85,7 @@ fun PlaylistDetailView(
                 top = 16.dp,
                 bottom = bottomPadding,
             ),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
         modifier = modifier.fillMaxSize(),
     ) {
         if (!isExpandedLayout && !statusMessage.isNullOrBlank()) {
@@ -110,6 +112,7 @@ fun PlaylistDetailView(
                 onQueueMissing = { actions.onDownloadMissingForPlaylist(playlist.id) },
                 onHealAllUnavailable = { actions.onHealAllInPlaylist(playlist.id) },
             )
+            Spacer(Modifier.height(10.dp))
         }
 
         if (tracks.isEmpty()) {

@@ -51,6 +51,7 @@ import ytm_vault.composeapp.generated.resources.settings_cat_appearance
 import ytm_vault.composeapp.generated.resources.settings_cat_automation
 import ytm_vault.composeapp.generated.resources.settings_cat_playback
 import ytm_vault.composeapp.generated.resources.settings_cat_vault_advanced
+import ytm_vault.composeapp.generated.resources.settings_hub_subtitle
 import ytm_vault.composeapp.generated.resources.settings_title
 
 enum class SettingsCategory(
@@ -142,19 +143,28 @@ fun SettingsCategoryList(
             PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
-                top = 16.dp,
+                top = 20.dp,
                 bottom = bottomPadding,
             ),
         verticalArrangement = Arrangement.spacedBy(spacing),
         modifier = modifier.fillMaxSize(),
     ) {
         item(key = "settings_list_header") {
-            Text(
-                text = stringResource(Res.string.settings_title),
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(bottom = 6.dp),
-            )
+            Column(
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(bottom = 12.dp),
+            ) {
+                Text(
+                    text = stringResource(Res.string.settings_title),
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = stringResource(Res.string.settings_hub_subtitle),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
 
         items(SettingsCategory.entries, key = { it.name }) { category ->

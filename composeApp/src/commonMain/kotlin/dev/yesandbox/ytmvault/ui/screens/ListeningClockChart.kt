@@ -50,13 +50,19 @@ fun ListeningClockCard(
     clock: ListeningClock,
     modifier: Modifier = Modifier,
 ) {
-    val peakHour = clock.peakHour ?: 0
-    val peakWeekday = clock.peakWeekday ?: 0
-    val peakDayName = WEEKDAY_SHORT.getOrElse(peakWeekday.coerceIn(0, 6)) { "Mon" }
+    val peakHour = clock.peakHour
+    val peakWeekday = clock.peakWeekday
+    val peakDayName = peakWeekday?.let { WEEKDAY_SHORT.getOrElse(it.coerceIn(0, 6)) { "Mon" } } ?: "—"
+    val peakSummary =
+        if (peakHour != null && peakWeekday != null) {
+            "${peakHour.toString().padStart(2, '0')}:00 · $peakDayName"
+        } else {
+            "—"
+        }
     val clockCd =
         stringResource(
             Res.string.cd_clock_chart,
-            peakHour,
+            peakHour ?: 0,
             peakDayName,
             streaks.currentStreakDays,
         )
@@ -78,7 +84,7 @@ fun ListeningClockCard(
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
-                text = "${clock.peakHour.toString().padStart(2, '0')}:00 · $peakDayName",
+                text = peakSummary,
                 style = vaultMetricNumberStyle(sizeSp = 12f, weight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.primary,
             )
@@ -121,7 +127,7 @@ fun ListeningClockCard(
             Spacer(Modifier.height(6.dp))
             HourlyDistributionCanvas(
                 hourCounts = clock.hourCounts,
-                peakHour = peakHour,
+                peakHour = peakHour ?: -1,
                 modifier =
                     Modifier
                         .fillMaxWidth()
@@ -135,7 +141,7 @@ fun ListeningClockCard(
                 listOf("00h", "06h", "12h", "18h", "23h").forEach { tick ->
                     Text(
                         text = tick,
-                        style = vaultMetricNumberStyle(sizeSp = 10f),
+                        style = vaultMetricNumberStyle(sizeSp = 11f),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -150,7 +156,7 @@ fun ListeningClockCard(
             Spacer(Modifier.height(6.dp))
             WeekdayDistributionCanvas(
                 weekdayCounts = clock.weekdayCounts.map { it.toInt() },
-                peakWeekday = peakWeekday,
+                peakWeekday = peakWeekday ?: -1,
                 modifier =
                     Modifier
                         .fillMaxWidth()
@@ -166,7 +172,7 @@ fun ListeningClockCard(
                         text = day,
                         style =
                             vaultMetricNumberStyle(
-                                sizeSp = 10f,
+                                sizeSp = 11f,
                                 weight = if (idx == clock.peakWeekday) FontWeight.SemiBold else FontWeight.Normal,
                             ),
                         color =

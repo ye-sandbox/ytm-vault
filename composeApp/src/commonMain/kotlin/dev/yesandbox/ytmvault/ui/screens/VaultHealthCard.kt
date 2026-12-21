@@ -167,11 +167,17 @@ private fun HealthKpiTile(
         modifier =
             modifier
                 .clip(RoundedCornerShape(VaultRadii.Small))
-                .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                .border(
-                    chrome.borderWidth,
-                    MaterialTheme.colorScheme.outlineVariant,
-                    RoundedCornerShape(VaultRadii.Small),
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .then(
+                    if (chrome.highContrast) {
+                        Modifier.border(
+                            chrome.borderWidth,
+                            MaterialTheme.colorScheme.outlineVariant,
+                            RoundedCornerShape(VaultRadii.Small),
+                        )
+                    } else {
+                        Modifier
+                    },
                 ).padding(horizontal = 10.dp, vertical = 10.dp),
     ) {
         Row(

@@ -81,7 +81,7 @@ fun ComparativeHeroCard(
         ) {
             Text(
                 text = totalPlays.toString(),
-                style = vaultMetricNumberStyle(sizeSp = 32f, weight = FontWeight.SemiBold),
+                style = vaultMetricNumberStyle(sizeSp = 34f, weight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
@@ -161,7 +161,7 @@ fun ComparativeHeroCard(
             labels.forEach { lbl ->
                 Text(
                     text = lbl,
-                    style = vaultMetricNumberStyle(sizeSp = 10f),
+                    style = vaultMetricNumberStyle(sizeSp = 11f),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                 )

@@ -1,4 +1,5 @@
 package dev.yesandbox.ytmvault.ui.shell
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -117,17 +119,21 @@ fun CompactVaultShell(
                         size = 28.dp,
                         contentDescription = stringResource(Res.string.cd_brand_mark),
                     )
-                    Spacer(Modifier.width(10.dp))
+                    Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = stringResource(Res.string.app_name),
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = subtitle,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                     Box {
@@ -286,7 +292,7 @@ fun ExpandedVaultShell(
                     )
                 }
 
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(20.dp))
 
                 VaultDestination.primaryDestinations.forEach { dest ->
                     SidebarNavItem(
@@ -298,7 +304,13 @@ fun ExpandedVaultShell(
                     )
                 }
 
-                Spacer(Modifier.height(20.dp))
+                Spacer(Modifier.height(16.dp))
+                HorizontalDivider(
+                    thickness = chrome.borderWidth,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+                    modifier = Modifier.padding(horizontal = 8.dp),
+                )
+                Spacer(Modifier.height(16.dp))
                 Text(
                     text = stringResource(Res.string.nav_pinned_playlists),
                     style = MaterialTheme.typography.labelSmall,
@@ -313,7 +325,7 @@ fun ExpandedVaultShell(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .defaultMinSize(minHeight = 44.dp)
+                                .defaultMinSize(minHeight = 48.dp)
                                 .clip(RoundedCornerShape(VaultRadii.Small))
                                 .clickable { actions.vault.onOpenPlaylist(playlist) }
                                 .padding(horizontal = 8.dp, vertical = 6.dp),
@@ -343,14 +355,20 @@ fun ExpandedVaultShell(
                     } else {
                         stringResource(Res.string.library_vault_ready)
                     }
+                Spacer(Modifier.height(8.dp))
                 Surface(
                     onClick = actions.onOpenQuickActivity,
                     shape = RoundedCornerShape(VaultRadii.Medium),
                     color = MaterialTheme.colorScheme.surfaceContainer,
+                    border =
+                        BorderStroke(
+                            chrome.borderWidth,
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                        ),
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .defaultMinSize(minHeight = 44.dp)
+                            .defaultMinSize(minHeight = 48.dp)
                             .testTag("sidebar_status_pill"),
                 ) {
                     Row(
@@ -456,6 +474,7 @@ private fun SidebarNavItem(
         modifier =
             Modifier
                 .fillMaxWidth()
+                .padding(vertical = 2.dp)
                 .defaultMinSize(minHeight = 48.dp)
                 .clip(RoundedCornerShape(VaultRadii.Medium))
                 .background(
