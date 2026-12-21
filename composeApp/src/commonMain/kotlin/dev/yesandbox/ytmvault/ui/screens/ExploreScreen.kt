@@ -97,10 +97,10 @@ private fun ExploreCompactContent(
             PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
-                top = 12.dp,
+                top = 16.dp,
                 bottom = bottomPadding,
             ),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
         modifier = modifier.testTag("explore_compact_list"),
     ) {
         if (exploreError != null) {
@@ -157,13 +157,13 @@ private fun ExploreExpandedContent(
         columns = GridCells.Fixed(2),
         contentPadding =
             PaddingValues(
-                start = 20.dp,
-                end = 20.dp,
-                top = 16.dp,
+                start = 24.dp,
+                end = 24.dp,
+                top = 20.dp,
                 bottom = bottomPadding,
             ),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
         modifier = modifier.testTag("explore_expanded_grid"),
     ) {
         if (exploreError != null) {

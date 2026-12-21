@@ -132,7 +132,7 @@ private fun RecentPlayLedgerRow(
             )
             Text(
                 text = formattedTimestamp,
-                style = vaultMetricNumberStyle(sizeSp = 10f),
+                style = vaultMetricNumberStyle(sizeSp = 11f),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
             )

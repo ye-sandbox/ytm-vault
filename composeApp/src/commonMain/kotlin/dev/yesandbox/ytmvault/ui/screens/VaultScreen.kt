@@ -163,7 +163,7 @@ private fun VaultOverviewColumn(
                 top = 16.dp,
                 bottom = bottomPadding,
             ),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier.fillMaxSize(),
     ) {
         item(key = "search_header", contentType = "header") {
@@ -186,6 +186,7 @@ private fun VaultOverviewColumn(
 
         if (uiState.vaultSearchQuery.isNotBlank()) {
             item(key = "search_results_header", contentType = "section_title") {
+                Spacer(Modifier.height(12.dp))
                 Text(
                     text =
                         stringResource(
@@ -239,6 +240,7 @@ private fun VaultOverviewColumn(
         } else {
             if (uiState.playlists.isNotEmpty()) {
                 item(key = "continue_listening", contentType = "continue_row") {
+                    Spacer(Modifier.height(10.dp))
                     ContinueListeningRow(
                         playlists = uiState.playlists,
                         onOpenPlaylist = actions.onOpenPlaylist,
@@ -248,6 +250,7 @@ private fun VaultOverviewColumn(
 
             if (uiState.healthSummary.unavailableTracks > 0) {
                 item(key = "tombstone_chip", contentType = "chip") {
+                    Spacer(Modifier.height(6.dp))
                     DiscreetTombstoneChip(
                         unavailableCount = uiState.healthSummary.unavailableTracks,
                         activeFilter = uiState.isTombstoneFocusFilter,
@@ -258,6 +261,7 @@ private fun VaultOverviewColumn(
 
             if (displayedRecentTracks.isNotEmpty()) {
                 item(key = "recent_header", contentType = "section_title") {
+                    Spacer(Modifier.height(14.dp))
                     Text(
                         text =
                             if (uiState.isTombstoneFocusFilter) {
@@ -289,7 +293,7 @@ private fun VaultOverviewColumn(
             }
 
             item(key = "playlists_header", contentType = "section_title") {
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(16.dp))
                 Text(
                     text = stringResource(Res.string.library_playlists_header),
                     style = MaterialTheme.typography.titleMedium,

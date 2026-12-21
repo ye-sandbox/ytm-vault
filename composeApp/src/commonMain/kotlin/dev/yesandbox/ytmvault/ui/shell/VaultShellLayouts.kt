@@ -1,4 +1,5 @@
 package dev.yesandbox.ytmvault.ui.shell
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,7 +19,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -26,6 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -94,136 +98,142 @@ fun CompactVaultShell(
             else -> stringResource(Res.string.nav_settings)
         }
 
-    Box(
-        modifier =
-            modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background),
-    ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            VaultFrostedChrome(
-                bottomBorder = true,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .statusBarsPadding()
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
+        Box(
+            modifier =
+                modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background),
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                VaultFrostedChrome(
+                    bottomBorder = true,
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    VaultAppIcon(
-                        size = 28.dp,
-                        contentDescription = stringResource(Res.string.cd_brand_mark),
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(Res.string.app_name),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .statusBarsPadding()
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                    ) {
+                        VaultAppIcon(
+                            size = 28.dp,
+                            contentDescription = stringResource(Res.string.cd_brand_mark),
                         )
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Box {
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(Res.string.app_name),
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = subtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Box {
+                            IconButton(
+                                onClick = actions.onOpenQuickActivity,
+                                modifier = Modifier.testTag("top_bar_activity_button"),
+                            ) {
+                                VaultIcon(
+                                    glyph = VaultIconGlyph.ACTIVITY,
+                                    contentDescription = stringResource(Res.string.cd_open_activity),
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    size = 20.dp,
+                                )
+                            }
+                            if (hasActiveActivity) {
+                                Box(
+                                    modifier =
+                                        Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(top = 10.dp, end = 10.dp)
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(LocalVaultSemanticColors.current.vaulted),
+                                )
+                            }
+                        }
                         IconButton(
-                            onClick = actions.onOpenQuickActivity,
-                            modifier = Modifier.testTag("top_bar_activity_button"),
+                            onClick = { actions.onSelectDestination(VaultDestination.SETTINGS) },
+                            modifier = Modifier.testTag("top_bar_settings_button"),
                         ) {
                             VaultIcon(
-                                glyph = VaultIconGlyph.ACTIVITY,
-                                contentDescription = stringResource(Res.string.cd_open_activity),
-                                tint = MaterialTheme.colorScheme.onSurface,
+                                glyph = VaultIconGlyph.SETTINGS,
+                                contentDescription = stringResource(Res.string.cd_open_settings),
+                                tint =
+                                    if (uiState.selectedDestination == VaultDestination.SETTINGS) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
                                 size = 20.dp,
                             )
                         }
-                        if (hasActiveActivity) {
-                            Box(
-                                modifier =
-                                    Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(top = 10.dp, end = 10.dp)
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(LocalVaultSemanticColors.current.vaulted),
-                            )
-                        }
                     }
-                    IconButton(
-                        onClick = { actions.onSelectDestination(VaultDestination.SETTINGS) },
-                        modifier = Modifier.testTag("top_bar_settings_button"),
-                    ) {
-                        VaultIcon(
-                            glyph = VaultIconGlyph.SETTINGS,
-                            contentDescription = stringResource(Res.string.cd_open_settings),
-                            tint =
-                                if (uiState.selectedDestination == VaultDestination.SETTINGS) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                },
-                            size = 20.dp,
-                        )
-                    }
+                }
+
+                Box(
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                ) {
+                    content(dynamicBottomPadding)
                 }
             }
 
-            Box(
+            Column(
                 modifier =
                     Modifier
-                        .weight(1f)
+                        .align(Alignment.BottomCenter)
                         .fillMaxWidth(),
             ) {
-                content(dynamicBottomPadding)
-            }
-        }
-
-        Column(
-            modifier =
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth(),
-        ) {
-            if (hasMiniPlayer) {
-                MiniPlayerBar(
-                    playerState = playerState,
-                    actions = actions.player,
-                )
-            }
-            VaultFrostedChrome(
-                topBorder = true,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.background.copy(alpha = 0f),
-                    tonalElevation = 0.dp,
-                    modifier = Modifier.navigationBarsPadding(),
+                if (hasMiniPlayer) {
+                    MiniPlayerBar(
+                        playerState = playerState,
+                        actions = actions.player,
+                    )
+                }
+                VaultFrostedChrome(
+                    topBorder = true,
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    VaultDestination.primaryDestinations.forEach { dest ->
-                        val selected = uiState.selectedDestination == dest
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = { actions.onSelectDestination(dest) },
-                            icon = {
-                                VaultIcon(
-                                    glyph = destinationGlyph(dest),
-                                    contentDescription = null,
-                                    size = 20.dp,
-                                )
-                            },
-                            label = {
-                                Text(
-                                    text = destinationLabel(dest),
-                                    style = MaterialTheme.typography.labelMedium,
-                                )
-                            },
-                            modifier = Modifier.testTag("nav_${dest.routeId}"),
-                        )
+                    NavigationBar(
+                        containerColor = MaterialTheme.colorScheme.background.copy(alpha = 0f),
+                        tonalElevation = 0.dp,
+                        modifier = Modifier.navigationBarsPadding(),
+                    ) {
+                        VaultDestination.primaryDestinations.forEach { dest ->
+                            val selected = uiState.selectedDestination == dest
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = { actions.onSelectDestination(dest) },
+                                icon = {
+                                    VaultIcon(
+                                        glyph = destinationGlyph(dest),
+                                        contentDescription = null,
+                                        size = 20.dp,
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        text = destinationLabel(dest),
+                                        style = MaterialTheme.typography.labelMedium,
+                                    )
+                                },
+                                modifier = Modifier.testTag("nav_${dest.routeId}"),
+                            )
+                        }
                     }
                 }
             }
@@ -248,196 +258,212 @@ fun ExpandedVaultShell(
         mutableIntStateOf(if (uiState.userPreferences.showLyricsByDefault) 0 else 1)
     }
 
-    Column(
-        modifier =
-            modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-                .statusBarsPadding()
-                .navigationBarsPadding(),
-    ) {
-        Row(
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
+        Column(
             modifier =
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
+                modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+                    .statusBarsPadding()
+                    .navigationBarsPadding(),
         ) {
-            // Left Sidebar (240dp, surfaceContainerLow)
-            Column(
-                modifier =
-                    Modifier
-                        .width(240.dp)
-                        .fillMaxHeight()
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        .padding(horizontal = 12.dp, vertical = 16.dp),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                ) {
-                    VaultAppIcon(
-                        size = 28.dp,
-                        contentDescription = stringResource(Res.string.cd_brand_mark),
-                    )
-                    Text(
-                        text = stringResource(Res.string.app_name),
-                        style = MaterialTheme.typography.titleLarge,
-                    )
-                }
-
-                Spacer(Modifier.height(16.dp))
-
-                VaultDestination.primaryDestinations.forEach { dest ->
-                    SidebarNavItem(
-                        label = destinationLabel(dest),
-                        glyph = destinationGlyph(dest),
-                        selected = uiState.selectedDestination == dest,
-                        onClick = { actions.onSelectDestination(dest) },
-                        testTag = "sidebar_${dest.routeId}",
-                    )
-                }
-
-                Spacer(Modifier.height(20.dp))
-                Text(
-                    text = stringResource(Res.string.nav_pinned_playlists),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 10.dp),
-                )
-                Spacer(Modifier.height(8.dp))
-
-                pinnedPlaylists.forEach { playlist ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 44.dp)
-                                .clip(RoundedCornerShape(VaultRadii.Small))
-                                .clickable { actions.vault.onOpenPlaylist(playlist) }
-                                .padding(horizontal = 8.dp, vertical = 6.dp),
-                    ) {
-                        TrackArtworkThumb(
-                            coverResKey = playlist.coverResKey,
-                            thumbnailUrl = null,
-                            size = 28.dp,
-                            contentDescription = null,
-                            cornerRadius = VaultRadii.Hairline,
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            text = playlist.title,
-                            style = MaterialTheme.typography.bodySmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-
-                Spacer(Modifier.weight(1f))
-
-                val pillLabel =
-                    if (uiState.healthSummary.activeJobCount > 0) {
-                        stringResource(Res.string.library_syncing_downloads, uiState.healthSummary.activeJobCount)
-                    } else {
-                        stringResource(Res.string.library_vault_ready)
-                    }
-                Surface(
-                    onClick = actions.onOpenQuickActivity,
-                    shape = RoundedCornerShape(VaultRadii.Medium),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 44.dp)
-                            .testTag("sidebar_status_pill"),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                    ) {
-                        VaultIcon(
-                            glyph = VaultIconGlyph.ACTIVITY,
-                            contentDescription = null,
-                            tint = LocalVaultSemanticColors.current.vaulted,
-                            size = 16.dp,
-                        )
-                        Text(
-                            text = pillLabel,
-                            style = vaultMetricNumberStyle(sizeSp = 11f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(8.dp))
-                SidebarNavItem(
-                    label = stringResource(Res.string.nav_settings),
-                    glyph = VaultIconGlyph.SETTINGS,
-                    selected = uiState.selectedDestination == VaultDestination.SETTINGS,
-                    onClick = { actions.onSelectDestination(VaultDestination.SETTINGS) },
-                    testTag = "sidebar_settings",
-                )
-            }
-
-            VerticalDivider(
-                thickness = chrome.borderWidth,
-                color = MaterialTheme.colorScheme.outlineVariant,
-            )
-
-            // Center Content Pane
-            Box(
+            Row(
                 modifier =
                     Modifier
                         .weight(1f)
-                        .fillMaxHeight(),
+                        .fillMaxWidth(),
             ) {
-                content(24.dp)
-            }
+                // Left Sidebar (240dp, surfaceContainerLow)
+                Column(
+                    modifier =
+                        Modifier
+                            .width(240.dp)
+                            .fillMaxHeight()
+                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                            .padding(horizontal = 12.dp, vertical = 16.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    ) {
+                        VaultAppIcon(
+                            size = 28.dp,
+                            contentDescription = stringResource(Res.string.cd_brand_mark),
+                        )
+                        Text(
+                            text = stringResource(Res.string.app_name),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
 
-            // Collapsible Docked Right Side Panel (336dp, surfaceContainer)
-            if (hasPlayer && uiState.isDesktopSidePanelOpen) {
+                    Spacer(Modifier.height(20.dp))
+
+                    VaultDestination.primaryDestinations.forEach { dest ->
+                        SidebarNavItem(
+                            label = destinationLabel(dest),
+                            glyph = destinationGlyph(dest),
+                            selected = uiState.selectedDestination == dest,
+                            onClick = { actions.onSelectDestination(dest) },
+                            testTag = "sidebar_${dest.routeId}",
+                        )
+                    }
+
+                    Spacer(Modifier.height(16.dp))
+                    HorizontalDivider(
+                        thickness = chrome.borderWidth,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Text(
+                        text = stringResource(Res.string.nav_pinned_playlists),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 10.dp),
+                    )
+                    Spacer(Modifier.height(8.dp))
+
+                    pinnedPlaylists.forEach { playlist ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .clip(RoundedCornerShape(VaultRadii.Small))
+                                    .clickable { actions.vault.onOpenPlaylist(playlist) }
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                        ) {
+                            TrackArtworkThumb(
+                                coverResKey = playlist.coverResKey,
+                                thumbnailUrl = null,
+                                size = 28.dp,
+                                contentDescription = null,
+                                cornerRadius = VaultRadii.Hairline,
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = playlist.title,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.weight(1f))
+
+                    val pillLabel =
+                        if (uiState.healthSummary.activeJobCount > 0) {
+                            stringResource(Res.string.library_syncing_downloads, uiState.healthSummary.activeJobCount)
+                        } else {
+                            stringResource(Res.string.library_vault_ready)
+                        }
+                    Spacer(Modifier.height(8.dp))
+                    Surface(
+                        onClick = actions.onOpenQuickActivity,
+                        shape = RoundedCornerShape(VaultRadii.Medium),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        border =
+                            BorderStroke(
+                                chrome.borderWidth,
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                            ),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("sidebar_status_pill"),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        ) {
+                            VaultIcon(
+                                glyph = VaultIconGlyph.ACTIVITY,
+                                contentDescription = null,
+                                tint = LocalVaultSemanticColors.current.vaulted,
+                                size = 16.dp,
+                            )
+                            Text(
+                                text = pillLabel,
+                                style = vaultMetricNumberStyle(sizeSp = 11f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(8.dp))
+                    SidebarNavItem(
+                        label = stringResource(Res.string.nav_settings),
+                        glyph = VaultIconGlyph.SETTINGS,
+                        selected = uiState.selectedDestination == VaultDestination.SETTINGS,
+                        onClick = { actions.onSelectDestination(VaultDestination.SETTINGS) },
+                        testTag = "sidebar_settings",
+                    )
+                }
+
                 VerticalDivider(
                     thickness = chrome.borderWidth,
                     color = MaterialTheme.colorScheme.outlineVariant,
                 )
+
+                // Center Content Pane
                 Box(
                     modifier =
                         Modifier
-                            .width(336.dp)
+                            .weight(1f)
                             .fillMaxHeight(),
                 ) {
-                    PlayerSidePanel(
-                        playerState = playerState,
-                        lyricsState = lyricsState,
-                        selectedTab = sidePanelTab,
-                        onSelectTab = { sidePanelTab = it },
-                        actions = actions.player,
+                    content(24.dp)
+                }
+
+                // Collapsible Docked Right Side Panel (336dp, surfaceContainer)
+                if (hasPlayer && uiState.isDesktopSidePanelOpen) {
+                    VerticalDivider(
+                        thickness = chrome.borderWidth,
+                        color = MaterialTheme.colorScheme.outlineVariant,
                     )
+                    Box(
+                        modifier =
+                            Modifier
+                                .width(336.dp)
+                                .fillMaxHeight(),
+                    ) {
+                        PlayerSidePanel(
+                            playerState = playerState,
+                            lyricsState = lyricsState,
+                            selectedTab = sidePanelTab,
+                            onSelectTab = { sidePanelTab = it },
+                            actions = actions.player,
+                        )
+                    }
                 }
             }
-        }
 
-        if (hasPlayer) {
-            ExpandedPlayerBar(
-                playerState = playerState,
-                isSidePanelOpen = uiState.isDesktopSidePanelOpen,
-                selectedSidePanelTab = sidePanelTab,
-                onSelectSidePanelTab = { requestedTab ->
-                    if (uiState.isDesktopSidePanelOpen && sidePanelTab == requestedTab) {
-                        actions.player.onToggleSidePanel()
-                    } else {
-                        sidePanelTab = requestedTab
-                        if (!uiState.isDesktopSidePanelOpen) {
+            if (hasPlayer) {
+                ExpandedPlayerBar(
+                    playerState = playerState,
+                    isSidePanelOpen = uiState.isDesktopSidePanelOpen,
+                    selectedSidePanelTab = sidePanelTab,
+                    onSelectSidePanelTab = { requestedTab ->
+                        if (uiState.isDesktopSidePanelOpen && sidePanelTab == requestedTab) {
                             actions.player.onToggleSidePanel()
+                        } else {
+                            sidePanelTab = requestedTab
+                            if (!uiState.isDesktopSidePanelOpen) {
+                                actions.player.onToggleSidePanel()
+                            }
                         }
-                    }
-                },
-                actions = actions.player,
-            )
+                    },
+                    actions = actions.player,
+                )
+            }
         }
     }
 }
@@ -456,6 +482,7 @@ private fun SidebarNavItem(
         modifier =
             Modifier
                 .fillMaxWidth()
+                .padding(vertical = 2.dp)
                 .defaultMinSize(minHeight = 48.dp)
                 .clip(RoundedCornerShape(VaultRadii.Medium))
                 .background(

@@ -231,7 +231,7 @@ fun DecadesAndGenresCard(
                         Text(stat.decade, style = vaultMetricNumberStyle(sizeSp = 11f, weight = FontWeight.Medium))
                         Text(
                             text = "${stat.plays}",
-                            style = vaultMetricNumberStyle(sizeSp = 10f),
+                            style = vaultMetricNumberStyle(sizeSp = 11f),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }

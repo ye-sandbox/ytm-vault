@@ -111,6 +111,7 @@ fun PlayerStageContent(
             overflow = TextOverflow.Ellipsis,
             modifier =
                 Modifier
+                    .widthIn(max = 420.dp)
                     .fillMaxWidth()
                     .testTag("full_player_title"),
         )
@@ -126,6 +127,7 @@ fun PlayerStageContent(
             overflow = TextOverflow.Ellipsis,
             modifier =
                 Modifier
+                    .widthIn(max = 420.dp)
                     .fillMaxWidth()
                     .testTag("full_player_artist"),
         )
@@ -142,6 +144,7 @@ fun PlayerStageContent(
                 overflow = TextOverflow.Ellipsis,
                 modifier =
                     Modifier
+                        .widthIn(max = 420.dp)
                         .fillMaxWidth()
                         .testTag("full_player_album"),
             )

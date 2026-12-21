@@ -2,11 +2,15 @@ package dev.yesandbox.ytmvault.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -83,7 +87,10 @@ fun PlaylistDetailHeroHeader(
         modifier = modifier.fillMaxWidth(),
     ) {
         if (!isExpandedLayout) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.offset(x = (-12).dp),
+            ) {
                 IconButton(
                     onClick = onClosePlaylist,
                     modifier =
@@ -94,6 +101,7 @@ fun PlaylistDetailHeroHeader(
                     VaultIcon(
                         glyph = VaultIconGlyph.BACK,
                         contentDescription = stringResource(Res.string.cd_navigate_back),
+                        tint = MaterialTheme.colorScheme.onSurface,
                         size = 20.dp,
                     )
                 }
@@ -218,7 +226,8 @@ private fun ArchivalHealthStrip(
     val chrome = LocalVaultThemeChromeConfig.current
     val semantics = LocalVaultSemanticColors.current
     Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         modifier =
             modifier
                 .fillMaxWidth()
@@ -228,7 +237,7 @@ private fun ArchivalHealthStrip(
                     chrome.borderWidth,
                     MaterialTheme.colorScheme.outlineVariant,
                     RoundedCornerShape(VaultRadii.Medium),
-                ).padding(horizontal = 12.dp, vertical = 10.dp)
+                ).padding(horizontal = 10.dp, vertical = 12.dp)
                 .testTag("playlist_health_strip"),
     ) {
         HealthStatCell(
@@ -237,18 +246,21 @@ private fun ArchivalHealthStrip(
             MaterialTheme.colorScheme.onSurface,
             Modifier.weight(1f),
         )
+        HealthStripDivider()
         HealthStatCell(
             stringResource(Res.string.playlist_stat_vaulted),
             stats.vaultedCount,
             semantics.vaulted,
             Modifier.weight(1f),
         )
+        HealthStripDivider()
         HealthStatCell(
             stringResource(Res.string.playlist_stat_missing),
             stats.missingDownloadCount,
             if (stats.missingDownloadCount > 0) semantics.queued else MaterialTheme.colorScheme.onSurfaceVariant,
             Modifier.weight(1f),
         )
+        HealthStripDivider()
         HealthStatCell(
             stringResource(Res.string.playlist_stat_tombstoned),
             stats.tombstonedCount,
@@ -256,6 +268,17 @@ private fun ArchivalHealthStrip(
             Modifier.weight(1f),
         )
     }
+}
+
+@Composable
+private fun HealthStripDivider() {
+    Box(
+        modifier =
+            Modifier
+                .width(1.dp)
+                .height(28.dp)
+                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+    )
 }
 
 @Composable
@@ -268,8 +291,7 @@ private fun HealthStatCell(
     Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = modifier) {
         Text(
             value.toString(),
-            style =
-                vaultMetricNumberStyle(16f, FontWeight.SemiBold),
+            style = vaultMetricNumberStyle(18f, FontWeight.SemiBold),
             color = valueColor,
             maxLines = 1,
         )

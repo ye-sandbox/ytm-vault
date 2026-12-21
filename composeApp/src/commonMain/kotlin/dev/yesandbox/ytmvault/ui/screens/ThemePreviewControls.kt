@@ -74,9 +74,14 @@ fun LiveThemeMiniPreviewStrip(
         }
 
     Surface(
-        shape = RoundedCornerShape(VaultRadii.Large),
+        shape = RoundedCornerShape(VaultRadii.Medium),
         color = MaterialTheme.colorScheme.background,
-        border = BorderStroke(chrome.borderWidth, MaterialTheme.colorScheme.outlineVariant),
+        border =
+            if (chrome.highContrast) {
+                BorderStroke(chrome.borderWidth, MaterialTheme.colorScheme.outlineVariant)
+            } else {
+                null
+            },
         modifier = modifier.fillMaxWidth().testTag("live_theme_mini_preview"),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(12.dp)) {
@@ -165,10 +170,16 @@ private fun SurfaceTierSwatch(
                 .height(22.dp)
                 .clip(RoundedCornerShape(VaultRadii.Small))
                 .background(color)
-                .border(
-                    chrome.borderWidth,
-                    MaterialTheme.colorScheme.outlineVariant,
-                    RoundedCornerShape(VaultRadii.Small),
+                .then(
+                    if (chrome.highContrast) {
+                        Modifier.border(
+                            chrome.borderWidth,
+                            MaterialTheme.colorScheme.outlineVariant,
+                            RoundedCornerShape(VaultRadii.Small),
+                        )
+                    } else {
+                        Modifier
+                    },
                 ),
     ) {
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

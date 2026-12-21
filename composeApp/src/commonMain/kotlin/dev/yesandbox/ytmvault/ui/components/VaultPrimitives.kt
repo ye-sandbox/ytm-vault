@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -36,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -89,7 +91,7 @@ fun VaultFrostedChrome(
     val chrome = LocalVaultThemeChromeConfig.current
     val bgColor =
         if (chrome.useFrostedChrome) {
-            MaterialTheme.colorScheme.background.copy(alpha = if (chrome.isDark) 0.90f else 0.93f)
+            MaterialTheme.colorScheme.surfaceContainerLow
         } else {
             MaterialTheme.colorScheme.surfaceContainer
         }
@@ -229,7 +231,7 @@ fun VaultStatusBadge(
             modifier
                 .clip(RoundedCornerShape(VaultRadii.Small))
                 .background(bg)
-                .padding(horizontal = 8.dp, vertical = 4.dp),
+                .padding(horizontal = 8.dp, vertical = 3.dp),
     ) {
         Text(
             text = label,
@@ -338,11 +340,11 @@ fun VaultEmptyStateCard(
 ) {
     VaultCard(
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(24.dp),
+        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 28.dp),
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Box(
@@ -360,18 +362,23 @@ fun VaultEmptyStateCard(
                     size = 24.dp,
                 )
             }
+            Spacer(Modifier.height(2.dp))
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.widthIn(max = 360.dp),
             )
             Text(
                 text = body,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.widthIn(max = 380.dp),
             )
             if (actionLabel != null && onAction != null) {
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(6.dp))
                 if (isSecondaryAction) {
                     VaultSecondaryButton(text = actionLabel, onClick = onAction)
                 } else {

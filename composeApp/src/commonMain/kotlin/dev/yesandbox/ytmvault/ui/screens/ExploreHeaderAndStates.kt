@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -86,7 +87,7 @@ fun ExploreSearchHeader(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = horizontalPad, vertical = 12.dp),
+                    .padding(horizontal = horizontalPad, vertical = 14.dp),
         ) {
             val columnModifier =
                 if (isExpandedLayout) {
@@ -165,7 +166,7 @@ fun ExploreSearchHeader(
                         onClick = { if (canSearch) onSearch() },
                         enabled = canSearch,
                         isLoading = isSearchingExplore,
-                        modifier = Modifier.testTag("explore_search_button"),
+                        modifier = Modifier.heightIn(min = 56.dp).testTag("explore_search_button"),
                     )
                 }
 

@@ -37,33 +37,33 @@ fun rememberVaultTypography(): Typography {
             TextStyle(
                 fontFamily = sans,
                 fontWeight = FontWeight.Bold,
-                fontSize = 28.sp,
-                lineHeight = 34.sp,
+                fontSize = 30.sp,
+                lineHeight = 36.sp,
                 letterSpacing = (-0.5).sp,
             ),
         headlineMedium =
             TextStyle(
                 fontFamily = sans,
                 fontWeight = FontWeight.Bold,
-                fontSize = 22.sp,
-                lineHeight = 28.sp,
-                letterSpacing = (-0.3).sp,
+                fontSize = 24.sp,
+                lineHeight = 30.sp,
+                letterSpacing = (-0.35).sp,
             ),
         headlineSmall =
             TextStyle(
                 fontFamily = sans,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 19.sp,
-                lineHeight = 25.sp,
-                letterSpacing = (-0.2).sp,
+                fontSize = 21.sp,
+                lineHeight = 27.sp,
+                letterSpacing = (-0.25).sp,
             ),
         titleLarge =
             TextStyle(
                 fontFamily = sans,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 17.sp,
-                lineHeight = 23.sp,
-                letterSpacing = (-0.1).sp,
+                fontSize = 18.sp,
+                lineHeight = 24.sp,
+                letterSpacing = (-0.15).sp,
             ),
         titleMedium =
             TextStyle(
@@ -71,13 +71,14 @@ fun rememberVaultTypography(): Typography {
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 15.sp,
                 lineHeight = 21.sp,
+                letterSpacing = (-0.05).sp,
             ),
         titleSmall =
             TextStyle(
                 fontFamily = sans,
                 fontWeight = FontWeight.Medium,
-                fontSize = 13.sp,
-                lineHeight = 18.sp,
+                fontSize = 13.5.sp,
+                lineHeight = 19.sp,
                 fontFeatureSettings = "tnum",
             ),
         bodyLarge =
@@ -92,14 +93,14 @@ fun rememberVaultTypography(): Typography {
                 fontFamily = sans,
                 fontWeight = FontWeight.Normal,
                 fontSize = 13.5.sp,
-                lineHeight = 19.sp,
+                lineHeight = 20.sp,
             ),
         bodySmall =
             TextStyle(
                 fontFamily = sans,
                 fontWeight = FontWeight.Normal,
                 fontSize = 12.sp,
-                lineHeight = 16.sp,
+                lineHeight = 17.sp,
                 fontFeatureSettings = "tnum",
             ),
         labelLarge =
@@ -116,16 +117,16 @@ fun rememberVaultTypography(): Typography {
                 fontWeight = FontWeight.Medium,
                 fontSize = 11.5.sp,
                 lineHeight = 15.sp,
-                letterSpacing = 0.2.sp,
+                letterSpacing = 0.15.sp,
                 fontFeatureSettings = "tnum",
             ),
         labelSmall =
             TextStyle(
                 fontFamily = mono,
                 fontWeight = FontWeight.Medium,
-                fontSize = 10.sp,
-                lineHeight = 13.sp,
-                letterSpacing = 0.4.sp,
+                fontSize = 11.sp,
+                lineHeight = 14.sp,
+                letterSpacing = 0.25.sp,
                 fontFeatureSettings = "tnum",
             ),
     )
