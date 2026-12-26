@@ -7,7 +7,7 @@
 
 ## Active Task
 
-*(No active task — `[16.1]` completed. Awaiting next task or `[99.1]` release tagging.)*
+*(Idle — awaiting the next task or release tagging.)*
 
 ---
 
@@ -15,6 +15,7 @@
 
 | Task | Title | Commit(s) | Date |
 |---|---|---|---|
+| [16.2] | Consolidate ADR-001 in the Decision Log | `473259b` | 2026-12-26 |
 | [16.1] | Dynamic Archive Disc App Icon (Common UI, Desktop & Android) | `HEAD` | 2026-12-13 |
 | [15.1] | UI Swap from `ytm-vault.zip` (KMP Compose Multiplatform UI + Tablyn Motion/Icons/Layouts) | `HEAD` | 2026-12-13 |
 | [14.2] | Periodic Background Automation Scheduling (Android + Desktop) | `HEAD` | 2026-12-13 |
